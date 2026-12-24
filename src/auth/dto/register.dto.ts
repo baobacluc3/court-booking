@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Length, Matches } from 'class-validator';
+import { IsEmail, IsString, Length } from 'class-validator';
+import { IsText } from '../../common/validation/is-text.decorator.js';
 import { NormalizeEmail } from './normalize-email.decorator.js';
 
 export class RegisterDto {
@@ -15,14 +15,6 @@ export class RegisterDto {
   password: string;
 
   @ApiProperty({ minLength: 1, maxLength: 100, example: 'Nguyễn Văn An' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @Length(1, 100)
-  // PostgreSQL text cannot hold the NUL character.
-  @Matches(/^\P{Cc}*$/u, {
-    message: 'fullName must not contain control characters',
-  })
+  @IsText(100)
   fullName: string;
 }
