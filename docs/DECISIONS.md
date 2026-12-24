@@ -160,3 +160,71 @@
 - **Chọn:** mật khẩu lấy từ biến môi trường, ADMIN tách riêng với tài khoản demo. Chạy lại không tạo trùng.
 - **Loại:** ghi mật khẩu trong code.
 - **Lý do:** repo công khai, còn bản demo sẽ công khai mật khẩu USER và OWNER nhưng không công khai ADMIN.
+
+## Phase 3: Đặt sân
+
+### Chống đặt trùng bằng exclusion constraint
+- **Vấn đề:** nhiều request đặt cùng sân, cùng giờ đến cùng lúc.
+- **Chọn:** constraint `bookings_no_overlap` trong PostgreSQL. Service cứ INSERT, không kiểm tra trước.
+- **Loại:** SELECT kiểm tra rồi INSERT; khóa bằng Redis.
+- **Lý do:** giữa SELECT và INSERT có khoảng hở. Khóa ở ngoài database thì chỉ đúng khi mọi nơi ghi dữ liệu đều nhớ khóa, còn constraint thì không ai lách được.
+
+### `ON CONFLICT DO NOTHING` thay cho bắt lỗi `23P01` (khác PLAN mục 6)
+- **Vấn đề:** INSERT thường ghi dòng trước rồi mới kiểm tra. Nhiều INSERT cùng giờ thấy dòng chưa commit của nhau, chờ vòng tròn và thành deadlock. PostgreSQL mất 1 giây mới gỡ được một lần.
+- **Chọn:** `INSERT ... ON CONFLICT DO NOTHING`. Không có dòng nào trả về thì báo `409 SLOT_TAKEN`. Constraint vẫn là thứ quyết định, nhưng PostgreSQL tự tránh deadlock.
+- **Loại:** bắt `23P01`, gặp `40P01` thì thử lại 2 lần (cách PLAN ghi); khóa dòng sân bằng `FOR UPDATE` rồi INSERT.
+- **Đã đo:** mỗi lượt 20 request cùng giờ qua HTTP, pool 10 kết nối, Node 26, PostgreSQL 18 trong Docker, máy 4 nhân:
+
+| Cách | Số lượt | Lượt có lỗi 500 | Deadlock | Trung vị một lượt | Lâu nhất |
+|---|---|---|---|---|---|
+| Bắt `23P01`, thử lại `40P01` | 66 | 1 (19 request) | 41 | 54 ms | 41 giây |
+| Khóa dòng sân | 200 | 0 | 0 | 56 ms | 0,4 giây |
+| `ON CONFLICT DO NOTHING` | 200 | 0 | 0 | 30 ms | 0,3 giây |
+
+- **Lý do:** cả ba đều không để lọt booking trùng, nhưng cách đầu đôi khi bắt khách chờ rất lâu rồi trả 500. Khóa dòng sân thì hai lượt đặt khác giờ trên cùng sân cũng phải chờ nhau.
+
+### Chứng minh test có giá trị
+Mỗi dòng là một lần sửa hỏng code trên bản sao rồi chạy lại `test/bookings.e2e-spec.ts` (52 test):
+
+| Sửa hỏng | Kết quả |
+|---|---|
+| Bỏ `bookings_no_overlap` | 8 test fail. Test 20 request: cả 20 đều nhận 201 |
+| Bỏ constraint, thay bằng SELECT rồi INSERT | Test "sees a booking that is not committed yet" fail |
+| Hủy không kèm điều kiện trạng thái cũ | Test "does not overwrite a status that changes meanwhile" fail |
+
+- **Bài học:** ban đầu cách SELECT rồi INSERT vẫn pass hết. Pool mới có 1 kết nối nên 20 request chạy gần như lần lượt. Giờ test mở sẵn cả pool, và có thêm một test giữ transaction chưa commit để lần nào chạy cũng có va chạm.
+
+### Khai báo constraint trong entity
+- **Chọn:** migration viết raw SQL, entity lặp lại bằng `@Exclusion`.
+- **Lý do:** `migration:generate` xóa những constraint mà entity không biết. Thiếu khai báo thì migration của phase sau sẽ lặng lẽ bỏ mất `bookings_no_overlap`.
+
+### Khung giờ đặt được
+- **Chọn:** cả booking, tính đến giờ kết thúc, phải nằm trong 30 ngày tới.
+- **Loại:** chỉ xét giờ bắt đầu.
+- **Lý do:** availability và lúc đặt dùng chung một khung, nên khoảng nào hiện ra cũng đặt được.
+- **Availability:** bỏ giờ đã qua và khoảng ngắn hơn 1 giờ. Ngày đã qua hoặc quá xa trả danh sách rỗng, không báo lỗi.
+
+### Múi giờ
+- **Chọn:** cộng cố định `+07:00`. Request phải ghi rõ múi giờ, thiếu thì trả 400.
+- **Loại:** thêm thư viện múi giờ; tự hiểu giờ không ghi múi giờ là giờ Việt Nam.
+- **Lý do:** Việt Nam không đổi giờ mùa hè. Chuỗi không có múi giờ được JavaScript hiểu theo giờ của server, nên đổi máy là ra giờ khác.
+- **Lưu ý:** `new Date('2026-02-30T...')` tự nhảy sang 2/3. DTO chặn ngày không tồn tại để khách không đặt nhầm ngày.
+
+### Làm tròn tiền
+- **Chọn:** làm tròn tới đồng gần nhất.
+- **Lý do:** chỉ lẻ khi giá mỗi giờ là số lẻ và thời lượng có nửa giờ, lệch nhiều nhất 0,5 đồng.
+
+### Hủy booking
+- **Chọn:** đọc booking để kiểm tra quyền và quy tắc 2 giờ, rồi `UPDATE ... WHERE id = ? AND status = <trạng thái vừa đọc>`. Không có dòng nào bị ảnh hưởng thì trả 409.
+- **Loại:** gán `status` rồi `save()`.
+- **Lý do:** `save()` ghi đè trạng thái vừa bị thay đổi, ví dụ booking vừa được thanh toán.
+- **Quyền:** chỉ người đặt được hủy, chủ sân và ADMIN cũng nhận 403, đúng bảng API.
+
+### Thông tin người đặt
+- **Chọn:** `GET /courts/:id/bookings` trả thêm `customerName`, không trả email.
+- **Lý do:** đủ để chủ sân nhận khách, không lộ thông tin liên hệ.
+
+### Hạn chế còn lại
+- Booking PENDING giữ chỗ mãi cho tới khi người đặt hủy; phase 4 sẽ tự hết hạn. Chưa giới hạn số booking mỗi người.
+- Chưa có đường nào sang CONFIRMED (chờ phase 5). Test đặt trạng thái này thẳng trong database.
+- Đổi giờ mở cửa hoặc ẩn sân không đụng tới booking đã có.

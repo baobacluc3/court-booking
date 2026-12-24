@@ -3,7 +3,7 @@
 REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript và PostgreSQL.
 Mục tiêu kỹ thuật chính: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân.
 
-**Trạng thái:** xong Phase 2 (đăng nhập, phân quyền, quản lý sân). Chưa có đặt sân. Lộ trình ở [PLAN.md](PLAN.md).
+**Trạng thái:** xong Phase 3 (đăng nhập, phân quyền, quản lý sân, đặt sân). Chưa có thanh toán, booking dừng ở PENDING. Lộ trình ở [PLAN.md](PLAN.md).
 
 ## Yêu cầu
 
@@ -126,6 +126,32 @@ Access token sống 15 phút, refresh token sống 7 ngày và chỉ dùng đư�
 
 `GET /courts` nhận `page`, `limit` (tối đa 100), `sport`, `district` (khớp chính xác), `minPrice`, `maxPrice`,
 `sort` (`createdAt`, `pricePerHour`, `name`) và `order` (`asc`, `desc`). Mặc định sân mới nhất lên đầu.
+
+## Đặt sân
+
+| Method | Path | Quyền |
+|---|---|---|
+| GET | `/api/v1/courts/:id/availability?date=YYYY-MM-DD` | Công khai |
+| POST | `/api/v1/bookings` | Đăng nhập |
+| GET | `/api/v1/bookings/me` | Đăng nhập, chỉ thấy booking của mình |
+| GET | `/api/v1/bookings/:id` | Người đặt, chủ sân, ADMIN |
+| POST | `/api/v1/bookings/:id/cancel` | Người đặt |
+| GET | `/api/v1/courts/:id/bookings` | Chủ sân, ADMIN; có thêm tên người đặt |
+
+```json
+{
+  "courtId": "...",
+  "startAt": "2026-12-25T10:00:00+07:00",
+  "endAt": "2026-12-25T11:30:00+07:00"
+}
+```
+
+- Giờ bắt đầu và kết thúc ở phút 00 hoặc 30, dài từ 1 đến 4 giờ, trong giờ mở cửa của một ngày.
+- Phải ở tương lai và kết thúc trong vòng 30 ngày tới.
+- `startAt`, `endAt` bắt buộc có múi giờ (`+07:00` hoặc `Z`). Response luôn là UTC.
+- Khoảng thời gian không gồm giờ kết thúc: 10:00-11:00 và 11:00-12:00 không trùng nhau.
+- Trùng giờ thì trả `409 SLOT_TAKEN`. Hủy xong thì giờ đó đặt lại được.
+- Booking CONFIRMED chỉ hủy được khi còn ít nhất 2 giờ.
 
 ## Định dạng lỗi
 
