@@ -1,0 +1,32 @@
+import { validateEnv } from './env.validation.js';
+
+describe('validateEnv', () => {
+  const valid = {
+    NODE_ENV: 'development',
+    PORT: '3000',
+    DATABASE_URL: 'postgres://user:secret@localhost:5432/db',
+  };
+
+  it('accepts a complete config and turns PORT into a number', () => {
+    expect(validateEnv(valid).PORT).toBe(3000);
+  });
+
+  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL'])('requires %s', (name) => {
+    expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
+  });
+
+  it.each([
+    ['NODE_ENV', 'staging'],
+    ['PORT', 'abc'],
+    ['PORT', '70000'],
+    ['DATABASE_URL', 'mysql://localhost/db'],
+  ])('rejects %s=%s', (name, value) => {
+    expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);
+  });
+
+  it('does not put values in the error message', () => {
+    expect(() =>
+      validateEnv({ ...valid, DATABASE_URL: 'mysql://user:secret@host/db' }),
+    ).toThrow(expect.not.stringContaining('secret'));
+  });
+});
