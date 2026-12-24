@@ -50,7 +50,7 @@ export class Booking {
   @Column({ name: 'total_price', type: 'int' })
   totalPrice: number;
 
-  /** Set from phase 4 onward. Null here means "does not expire yet". */
+  /** When a PENDING booking stops holding its slot. Null: never expires (rows older than phase 4). */
   @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
   expiresAt: Date | null;
 

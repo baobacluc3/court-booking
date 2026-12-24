@@ -1,11 +1,14 @@
+import { InjectQueue } from '@nestjs/bullmq';
 import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThan, MoreThan, Repository } from 'typeorm';
+import { Queue } from 'bullmq';
+import { In, LessThan, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { isPgError, PgErrorCode } from '../common/database/pg-error.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import type { PaginationQueryDto } from '../common/pagination/pagination.dto.js';
@@ -13,8 +16,14 @@ import { startOfVietnamDay } from '../common/time/vietnam-time.js';
 import { CourtsService } from '../courts/courts.service.js';
 import { Role } from '../users/role.enum.js';
 import {
+  BOOKING_EXPIRY_QUEUE,
+  EXPIRE_BOOKING_JOB,
+  type ExpireBookingData,
+} from './booking-expiry.queue.js';
+import {
   type BookingWindow,
   CANCELLABLE_STATUSES,
+  PENDING_TTL_MS,
   assertValidWindow,
   assertWithinOpeningHours,
   calculateTotalPrice,
@@ -29,9 +38,13 @@ const MAX_DEADLOCK_RETRIES = 2;
 
 @Injectable()
 export class BookingsService {
+  private readonly logger = new Logger(BookingsService.name);
+
   constructor(
     @InjectRepository(Booking) private readonly bookings: Repository<Booking>,
     private readonly courts: CourtsService,
+    @InjectQueue(BOOKING_EXPIRY_QUEUE)
+    private readonly expiryQueue: Queue<ExpireBookingData>,
   ) {}
 
   async create(
@@ -44,13 +57,17 @@ export class BookingsService {
     assertValidWindow(window, now);
     assertWithinOpeningHours(window, court);
 
-    return this.insertWithRetry({
+    const expiresAt = new Date(now.getTime() + PENDING_TTL_MS);
+    const booking = await this.insertWithRetry({
       courtId: court.id,
       userId: user.id,
       startAt: dto.startAt,
       endAt: dto.endAt,
       totalPrice: calculateTotalPrice(window, court.pricePerHour),
+      expiresAt,
     });
+    this.scheduleExpiry(booking.id, expiresAt);
+    return booking;
   }
 
   /** One page of the caller's own bookings, newest first. */
@@ -180,6 +197,54 @@ export class BookingsService {
     return this.findOrThrow(id);
   }
 
+  /**
+   * PENDING -> EXPIRED once expires_at has passed. Safe to run any number of
+   * times: a booking that was confirmed, cancelled or already expired does not
+   * match the condition, and nothing happens.
+   */
+  async expire(id: string, now: Date = new Date()): Promise<boolean> {
+    const { affected } = await this.bookings.update(
+      { id, status: BookingStatus.PENDING, expiresAt: LessThanOrEqual(now) },
+      { status: BookingStatus.EXPIRED },
+    );
+    return affected === 1;
+  }
+
+  /** The same transition for every overdue booking. Returns how many expired. */
+  async expireOverdue(now: Date = new Date()): Promise<number> {
+    const { affected } = await this.bookings.update(
+      { status: BookingStatus.PENDING, expiresAt: LessThanOrEqual(now) },
+      { status: BookingStatus.EXPIRED },
+    );
+    return affected ?? 0;
+  }
+
+  /**
+   * Not awaited on purpose. The booking is already saved, and while Redis is
+   * down add() waits for a reconnection, which would hang the request. If the
+   * job is lost, the sweep expires the booking from expires_at.
+   */
+  private scheduleExpiry(bookingId: string, expiresAt: Date): void {
+    this.expiryQueue
+      .add(
+        EXPIRE_BOOKING_JOB,
+        { bookingId },
+        {
+          jobId: bookingId,
+          delay: Math.max(0, expiresAt.getTime() - Date.now()),
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: true,
+          removeOnFail: 1000,
+        },
+      )
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `No expiry job for booking ${bookingId}, left to the sweep: ${String(error)}`,
+        );
+      });
+  }
+
   private async findOrThrow(id: string): Promise<Booking> {
     const booking = await this.bookings.findOneBy({ id });
     if (!booking) {
@@ -206,6 +271,7 @@ export class BookingsService {
     startAt: Date;
     endAt: Date;
     totalPrice: number;
+    expiresAt: Date;
   }): Promise<Booking> {
     for (let attempt = 0; ; attempt++) {
       try {

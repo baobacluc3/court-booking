@@ -10,6 +10,8 @@ export const MIN_DURATION_MINUTES = 60;
 export const MAX_DURATION_MINUTES = 4 * 60;
 export const MAX_DAYS_AHEAD = 30;
 export const CANCEL_CUTOFF_MS = 2 * 60 * 60 * 1000;
+/** How long an unconfirmed booking holds its slot. */
+export const PENDING_TTL_MS = 10 * 60 * 1000;
 
 export interface BookingWindow {
   startAt: Date;

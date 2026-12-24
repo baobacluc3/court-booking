@@ -1,3 +1,4 @@
+import { BullModule } from '@nestjs/bullmq';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
@@ -36,6 +37,12 @@ import { UsersModule } from './users/users.module.js';
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
         ...databaseOptions(config.get('DATABASE_URL', { infer: true })),
         autoLoadEntities: true,
+      }),
+    }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
+        connection: { url: config.get('REDIS_URL', { infer: true }) },
       }),
     }),
     HealthModule,
