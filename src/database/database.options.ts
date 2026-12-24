@@ -11,5 +11,7 @@ export function databaseOptions(url: string) {
     uuidExtension: 'pgcrypto',
     installExtensions: false,
     connectTimeoutMS: 5000,
+    // Default (10) queues requests under bursts, e.g. many bookings for one slot at once.
+    extra: { max: 20 },
   } satisfies DataSourceOptions;
 }

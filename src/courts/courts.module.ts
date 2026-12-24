@@ -8,5 +8,6 @@ import { CourtsService } from './courts.service.js';
   imports: [TypeOrmModule.forFeature([Court])],
   controllers: [CourtsController],
   providers: [CourtsService],
+  exports: [CourtsService],
 })
 export class CourtsModule {}

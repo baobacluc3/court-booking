@@ -1,0 +1,236 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, LessThan, MoreThan, Repository } from 'typeorm';
+import { isPgError, PgErrorCode } from '../common/database/pg-error.js';
+import type { AuthUser } from '../common/decorators/current-user.decorator.js';
+import type { PaginationQueryDto } from '../common/pagination/pagination.dto.js';
+import { startOfVietnamDay } from '../common/time/vietnam-time.js';
+import { CourtsService } from '../courts/courts.service.js';
+import { Role } from '../users/role.enum.js';
+import {
+  type BookingWindow,
+  CANCELLABLE_STATUSES,
+  assertValidWindow,
+  assertWithinOpeningHours,
+  calculateTotalPrice,
+  canCancelConfirmed,
+  freeSlots,
+} from './booking-rules.js';
+import { BookingStatus } from './booking-status.enum.js';
+import { Booking, NO_OVERLAP_CONSTRAINT } from './booking.entity.js';
+import type { CreateBookingDto } from './dto/create-booking.dto.js';
+
+const MAX_DEADLOCK_RETRIES = 2;
+
+@Injectable()
+export class BookingsService {
+  constructor(
+    @InjectRepository(Booking) private readonly bookings: Repository<Booking>,
+    private readonly courts: CourtsService,
+  ) {}
+
+  async create(
+    user: AuthUser,
+    dto: CreateBookingDto,
+    now: Date = new Date(),
+  ): Promise<Booking> {
+    const court = await this.courts.findActive(dto.courtId);
+    const window: BookingWindow = { startAt: dto.startAt, endAt: dto.endAt };
+    assertValidWindow(window, now);
+    assertWithinOpeningHours(window, court);
+
+    return this.insertWithRetry({
+      courtId: court.id,
+      userId: user.id,
+      startAt: dto.startAt,
+      endAt: dto.endAt,
+      totalPrice: calculateTotalPrice(window, court.pricePerHour),
+    });
+  }
+
+  /** One page of the caller's own bookings, newest first. */
+  findOwn(
+    user: AuthUser,
+    query: PaginationQueryDto,
+  ): Promise<[Booking[], number]> {
+    return this.bookings.findAndCount({
+      where: { userId: user.id },
+      order: { createdAt: 'desc', id: 'asc' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+  }
+
+  /** One page of the bookings on a court the caller manages, soonest first. */
+  async findForCourt(
+    user: AuthUser,
+    courtId: string,
+    query: PaginationQueryDto,
+  ): Promise<[Booking[], number]> {
+    await this.courts.findManaged(user, courtId);
+    return this.bookings.findAndCount({
+      where: { courtId },
+      order: { startAt: 'asc', id: 'asc' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+  }
+
+  async getAvailability(
+    courtId: string,
+    dateKey: string,
+  ): Promise<{ date: string; slots: BookingWindow[] }> {
+    const court = await this.courts.findActive(courtId);
+    const dayStart = startOfVietnamDay(dateKey);
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const busy = await this.bookings.find({
+      where: {
+        courtId: court.id,
+        status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
+        startAt: LessThan(dayEnd),
+        endAt: MoreThan(dayStart),
+      },
+      select: { startAt: true, endAt: true },
+    });
+
+    return {
+      date: dateKey,
+      slots: freeSlots(
+        { openTime: court.openTime, closeTime: court.closeTime },
+        dateKey,
+        busy,
+      ),
+    };
+  }
+
+  /** The booker, the court's owner, or ADMIN may view a booking. */
+  async findForViewer(user: AuthUser, id: string): Promise<Booking> {
+    const booking = await this.bookings.findOne({
+      where: { id },
+      relations: { court: true },
+    });
+    if (!booking) {
+      throw this.notFound();
+    }
+    const isBooker = booking.userId === user.id;
+    const isCourtOwner = booking.court.ownerId === user.id;
+    if (!isBooker && !isCourtOwner && user.role !== Role.ADMIN) {
+      throw new ForbiddenException();
+    }
+    return booking;
+  }
+
+  /** Only the booker may cancel. CONFIRMED needs 2 hours of notice; PENDING does not. */
+  async cancel(
+    user: AuthUser,
+    id: string,
+    now: Date = new Date(),
+  ): Promise<Booking> {
+    const booking = await this.findOrThrow(id);
+    if (booking.userId !== user.id) {
+      throw new ForbiddenException({
+        code: 'NOT_BOOKING_OWNER',
+        message: 'You can only cancel your own booking',
+      });
+    }
+    if (
+      booking.status === BookingStatus.CONFIRMED &&
+      !canCancelConfirmed(booking.startAt, now)
+    ) {
+      throw new ConflictException({
+        code: 'CANCELLATION_TOO_LATE',
+        message: 'Cannot cancel within 2 hours of the start time',
+      });
+    }
+
+    const { affected } = await this.bookings.update(
+      { id, status: In(CANCELLABLE_STATUSES) },
+      { status: BookingStatus.CANCELLED },
+    );
+    if (affected !== 1) {
+      throw new ConflictException({
+        code: 'BOOKING_NOT_CANCELLABLE',
+        message: 'Booking is not in a cancellable state',
+      });
+    }
+    return this.findOrThrow(id);
+  }
+
+  /** The court's owner or ADMIN may confirm a PENDING booking by hand. */
+  async confirm(user: AuthUser, id: string): Promise<Booking> {
+    const booking = await this.findOrThrow(id);
+    await this.courts.findManaged(user, booking.courtId);
+
+    const { affected } = await this.bookings.update(
+      { id, status: BookingStatus.PENDING },
+      { status: BookingStatus.CONFIRMED },
+    );
+    if (affected !== 1) {
+      throw new ConflictException({
+        code: 'BOOKING_NOT_PENDING',
+        message: 'Booking is not pending',
+      });
+    }
+    return this.findOrThrow(id);
+  }
+
+  private async findOrThrow(id: string): Promise<Booking> {
+    const booking = await this.bookings.findOneBy({ id });
+    if (!booking) {
+      throw this.notFound();
+    }
+    return booking;
+  }
+
+  private notFound(): NotFoundException {
+    return new NotFoundException({
+      code: 'BOOKING_NOT_FOUND',
+      message: 'Booking not found',
+    });
+  }
+
+  /**
+   * The GiST exclusion constraint can deadlock two concurrent inserts into
+   * overlapping ranges (a documented PostgreSQL behaviour), so a real
+   * conflict (23P01) and a deadlock (40P01, retried) need separate handling.
+   */
+  private async insertWithRetry(data: {
+    courtId: string;
+    userId: string;
+    startAt: Date;
+    endAt: Date;
+    totalPrice: number;
+  }): Promise<Booking> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.bookings.save(this.bookings.create(data));
+      } catch (error) {
+        if (
+          isPgError(
+            error,
+            PgErrorCode.EXCLUSION_VIOLATION,
+            NO_OVERLAP_CONSTRAINT,
+          )
+        ) {
+          throw new ConflictException({
+            code: 'SLOT_TAKEN',
+            message: 'This time slot is already booked',
+          });
+        }
+        if (
+          isPgError(error, PgErrorCode.DEADLOCK_DETECTED) &&
+          attempt < MAX_DEADLOCK_RETRIES
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+}
