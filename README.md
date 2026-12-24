@@ -3,7 +3,7 @@
 REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript và PostgreSQL.
 Mục tiêu kỹ thuật chính: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân.
 
-**Trạng thái:** mới xong Phase 0 (khung dự án). Chưa có đăng nhập, sân hay đặt sân. Lộ trình ở [PLAN.md](PLAN.md).
+**Trạng thái:** xong Phase 1 (đăng ký, đăng nhập, refresh token). Chưa có sân và đặt sân. Lộ trình ở [PLAN.md](PLAN.md).
 
 ## Yêu cầu
 
@@ -55,7 +55,7 @@ npm test
 npm run test:e2e
 ```
 
-Test e2e cần PostgreSQL đang chạy và dùng database riêng (`TEST_DATABASE_URL`).
+Test e2e cần PostgreSQL đang chạy và dùng database riêng (`TEST_DATABASE_URL`). Database này bị xóa và dựng lại bằng migration mỗi lần chạy.
 
 ## Biến môi trường
 
@@ -66,6 +66,7 @@ Thiếu hoặc sai một biến thì app không khởi động.
 | `NODE_ENV` | `development`, `test` hoặc `production` |
 | `PORT` | Cổng HTTP |
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
+| `JWT_SECRET` | Khóa ký access token, ít nhất 32 ký tự. Khi deploy phải dùng chuỗi ngẫu nhiên: `openssl rand -base64 48` |
 | `TEST_DATABASE_URL` | Chỉ dùng cho e2e, tên database phải kết thúc bằng `_test` |
 
 ## Migration
@@ -84,6 +85,19 @@ npm run migration:run
 npm run migration:revert
 ```
 
+## Đăng nhập
+
+| Method | Path | Kết quả |
+|---|---|---|
+| POST | `/api/v1/auth/register` | 201, thông tin user |
+| POST | `/api/v1/auth/login` | 200, `{ accessToken, refreshToken }` |
+| POST | `/api/v1/auth/refresh` | 200, cặp token mới; token cũ hết dùng được |
+| POST | `/api/v1/auth/logout` | 204 |
+| GET | `/api/v1/users/me` | 200, cần header `Authorization: Bearer <accessToken>` |
+
+Trên Swagger: gọi login, chép `accessToken`, bấm **Authorize** rồi dán vào.
+Access token sống 15 phút, refresh token sống 7 ngày và chỉ dùng được một lần.
+
 ## Định dạng lỗi
 
 Mọi lỗi trả về cùng một dạng:
@@ -95,4 +109,5 @@ Mọi lỗi trả về cùng một dạng:
 ## Tài liệu
 
 - [PLAN.md](PLAN.md): spec
+- [docs/erd.md](docs/erd.md): sơ đồ database
 - [docs/DECISIONS.md](docs/DECISIONS.md): các quyết định kỹ thuật

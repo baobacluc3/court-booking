@@ -54,3 +54,65 @@
 - `pg`: driver PostgreSQL mà TypeORM bắt buộc phải có.
 - `pino`, `pino-http`: peer dependency của `nestjs-pino`.
 - Đã gỡ `@nestjs/mau` (CLI tự thêm) và script `deploy`.
+
+## Phase 1: Auth
+
+### Cách gửi refresh token
+- **Vấn đề:** spec không nói refresh token đi qua đâu.
+- **Chọn:** JSON body, cả lúc trả về lẫn lúc gửi lên.
+- **Loại:** cookie httpOnly.
+- **Lý do:** API không có frontend, thử được ngay trên Swagger. Nếu sau này có web thì cookie httpOnly an toàn hơn trước XSS, nhưng phải xử lý thêm CSRF.
+
+### Đăng ký trả thông tin user, không trả token
+- **Loại:** đăng nhập luôn sau khi đăng ký.
+- **Lý do:** mỗi endpoint một việc, chỉ có một chỗ cấp family mới là login.
+
+### Quy tắc mật khẩu
+- **Chọn:** 8 đến 72 ký tự, không bắt buộc loại ký tự.
+- **Lý do:** độ dài quan trọng hơn độ phức tạp. Giới hạn trên tránh việc gửi chuỗi rất dài bắt server hash.
+
+### Email trùng
+- **Vấn đề:** hai request đăng ký cùng email đến cùng lúc.
+- **Chọn:** cứ INSERT, bắt mã `23505` của unique constraint rồi trả `409 EMAIL_TAKEN`.
+- **Loại:** SELECT kiểm tra trước rồi INSERT.
+- **Lý do:** giữa SELECT và INSERT có khoảng hở. Test gửi 5 request song song: một 201, bốn 409.
+
+### Login không để lộ email tồn tại
+- **Chọn:** cùng một lỗi `INVALID_CREDENTIALS`. Khi email không tồn tại vẫn chạy argon2 trên một hash giả để thời gian trả lời tương đương.
+- **Hạn chế:** `/auth/register` vẫn cho biết email đã dùng (409, theo spec). Rate limit chỉ làm việc dò chậm lại.
+
+### Refresh và logout chạy tuần tự theo từng user
+- **Vấn đề:** token cũ T1 bị dùng lại đúng lúc T2 đang đổi sang T3. Lệnh thu hồi family không thấy T3 vì T3 chưa commit, nên T3 sống sót.
+- **Chọn:** transaction khóa dòng của user (`SELECT ... FOR UPDATE`) trước khi đổi hoặc thu hồi token. Việc đổi token vẫn dùng UPDATE có điều kiện `revoked_at IS NULL` rồi xem số dòng bị ảnh hưởng.
+- **Loại:** chỉ dùng UPDATE có điều kiện, không khóa.
+- **Đã thử:** bỏ khóa thì test "reuse and rotation happen at once" fail cả 3 lần chạy. Bỏ điều kiện `revoked_at IS NULL` thì 5 test fail, 5 request song song đều nhận 200.
+- **Lưu ý:** lỗi 401 được ném sau khi transaction commit. Ném bên trong thì việc thu hồi family bị rollback.
+- **Hệ quả:** client gửi trùng một refresh token (ví dụ do retry) sẽ phải đăng nhập lại.
+
+### Logout thu hồi cả family
+- **Chọn:** token cũ, token đã thu hồi hay token lạ đều trả 204.
+- **Lý do:** kết quả client muốn là "không còn đăng nhập", gọi lại nhiều lần vẫn an toàn. Các lần đăng nhập khác của user không bị ảnh hưởng.
+
+### Role nằm trong access token
+- **Chọn:** guard chỉ kiểm tra chữ ký và hạn dùng, không đọc database.
+- **Loại:** đọc user từ database ở mỗi request.
+- **Lý do:** đơn giản, không thêm query. Đổi lại, khi role bị đổi thì token cũ còn mang role cũ tối đa 15 phút.
+
+### Guard mặc định đóng
+- **Chọn:** `JwtAuthGuard` toàn cục, mở từng route bằng `@Public()`.
+- **Loại:** gắn guard vào từng controller.
+- **Lý do:** quên gắn decorator thì route bị khóa, không bị hở.
+
+### Rate limit
+- **Chọn:** 10 request mỗi phút cho mỗi IP, tính riêng cho login và register, đếm trong bộ nhớ.
+- **Hạn chế:** chạy nhiều instance thì mỗi instance đếm riêng. Khi deploy sau proxy phải cấu hình `trust proxy`, nếu không mọi người dùng chung một IP.
+
+### UUID
+- **Chọn:** `gen_random_uuid()` có sẵn trong PostgreSQL, tắt việc TypeORM tự cài extension.
+- **Loại:** `uuid-ossp` (mặc định của TypeORM).
+- **Lý do:** không cần quyền tạo extension mỗi lần kết nối. Phase 3 tạo `btree_gist` trong migration.
+
+### Database test được dựng lại mỗi lần chạy e2e
+- **Chọn:** `test/global-setup-e2e.ts` xóa sạch database test rồi chạy toàn bộ migration.
+- **Loại:** `synchronize: true` cho riêng test.
+- **Lý do:** test chạy trên đúng schema thật, và migration hỏng thì lộ ra ngay.
