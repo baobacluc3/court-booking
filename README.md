@@ -3,7 +3,7 @@
 REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript và PostgreSQL.
 Mục tiêu kỹ thuật chính: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân.
 
-**Trạng thái:** xong Phase 1 (đăng ký, đăng nhập, refresh token). Chưa có sân và đặt sân. Lộ trình ở [PLAN.md](PLAN.md).
+**Trạng thái:** xong Phase 2 (đăng nhập, phân quyền, quản lý sân). Chưa có đặt sân. Lộ trình ở [PLAN.md](PLAN.md).
 
 ## Yêu cầu
 
@@ -26,6 +26,10 @@ docker compose up -d --wait
 
 ```bash
 npm run migration:run
+```
+
+```bash
+npm run seed
 ```
 
 ```bash
@@ -67,7 +71,18 @@ Thiếu hoặc sai một biến thì app không khởi động.
 | `PORT` | Cổng HTTP |
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
 | `JWT_SECRET` | Khóa ký access token, ít nhất 32 ký tự. Khi deploy phải dùng chuỗi ngẫu nhiên: `openssl rand -base64 48` |
+| `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD` | Chỉ dùng cho `npm run seed`, ít nhất 8 ký tự |
 | `TEST_DATABASE_URL` | Chỉ dùng cho e2e, tên database phải kết thúc bằng `_test` |
+
+## Dữ liệu mẫu
+
+`npm run seed` tạo 30 sân và các tài khoản dưới đây. Chạy lại không tạo trùng và không đổi mật khẩu đã có.
+
+| Email | Role | Mật khẩu |
+|---|---|---|
+| `admin@example.com` | ADMIN | `SEED_ADMIN_PASSWORD` |
+| `owner1@example.com`, `owner2@example.com` | OWNER | `SEED_DEMO_PASSWORD` |
+| `user1@example.com` đến `user3@example.com` | USER | `SEED_DEMO_PASSWORD` |
 
 ## Migration
 
@@ -97,6 +112,20 @@ npm run migration:revert
 
 Trên Swagger: gọi login, chép `accessToken`, bấm **Authorize** rồi dán vào.
 Access token sống 15 phút, refresh token sống 7 ngày và chỉ dùng được một lần.
+
+## Sân
+
+| Method | Path | Quyền |
+|---|---|---|
+| GET | `/api/v1/courts` | Công khai |
+| GET | `/api/v1/courts/:id` | Công khai |
+| POST | `/api/v1/courts` | OWNER, ADMIN |
+| PATCH | `/api/v1/courts/:id` | Chủ sân, ADMIN |
+| DELETE | `/api/v1/courts/:id` | Chủ sân, ADMIN; chỉ ẩn sân, bật lại bằng PATCH `isActive: true` |
+| PATCH | `/api/v1/users/:id/role` | ADMIN, không đổi được role của chính mình |
+
+`GET /courts` nhận `page`, `limit` (tối đa 100), `sport`, `district` (khớp chính xác), `minPrice`, `maxPrice`,
+`sort` (`createdAt`, `pricePerHour`, `name`) và `order` (`asc`, `desc`). Mặc định sân mới nhất lên đầu.
 
 ## Định dạng lỗi
 
