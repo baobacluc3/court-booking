@@ -5,21 +5,26 @@ describe('validateEnv', () => {
     NODE_ENV: 'development',
     PORT: '3000',
     DATABASE_URL: 'postgres://user:secret@localhost:5432/db',
+    JWT_SECRET: 'x'.repeat(32),
   };
 
   it('accepts a complete config and turns PORT into a number', () => {
     expect(validateEnv(valid).PORT).toBe(3000);
   });
 
-  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL'])('requires %s', (name) => {
-    expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
-  });
+  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL', 'JWT_SECRET'])(
+    'requires %s',
+    (name) => {
+      expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
+    },
+  );
 
   it.each([
     ['NODE_ENV', 'staging'],
     ['PORT', 'abc'],
     ['PORT', '70000'],
     ['DATABASE_URL', 'mysql://localhost/db'],
+    ['JWT_SECRET', 'too-short'],
   ])('rejects %s=%s', (name, value) => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);
   });
