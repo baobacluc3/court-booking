@@ -7,6 +7,9 @@ export function databaseOptions(url: string) {
     url,
     // The schema changes through migrations only.
     synchronize: false,
+    // Generate ids with gen_random_uuid(), built into PostgreSQL: no extension.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
     connectTimeoutMS: 5000,
   } satisfies DataSourceOptions;
 }

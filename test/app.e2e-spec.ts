@@ -9,6 +9,7 @@ import {
 import { IsInt } from 'class-validator';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { Public } from '../src/common/decorators/public.decorator.js';
 import { createTestApp } from './utils/create-test-app.js';
 
 class ProbeDto {
@@ -17,6 +18,7 @@ class ProbeDto {
 }
 
 // Exists only in this test, to exercise the global pipe and filter.
+@Public()
 @Controller('probe')
 class ProbeController {
   @Post()

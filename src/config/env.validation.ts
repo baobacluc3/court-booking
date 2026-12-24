@@ -1,6 +1,15 @@
 import 'reflect-metadata';
 import { plainToInstance, Type } from 'class-transformer';
-import { IsIn, IsInt, Matches, Max, Min, validateSync } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
 
 export class EnvironmentVariables {
   @IsIn(['development', 'test', 'production'])
@@ -16,6 +25,11 @@ export class EnvironmentVariables {
     message: 'DATABASE_URL must be a postgres:// connection string',
   })
   DATABASE_URL: string;
+
+  /** Signs access tokens. Anyone who knows it can log in as any user. */
+  @IsString()
+  @MinLength(32)
+  JWT_SECRET: string;
 }
 
 /** Throws when a variable is missing or wrong, so the app does not start. */
