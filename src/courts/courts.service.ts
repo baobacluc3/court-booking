@@ -64,7 +64,7 @@ export class CourtsService {
   }
 
   /** Finds a court, hidden or not, that this user is allowed to manage. */
-  private async findManaged(user: AuthUser, id: string): Promise<Court> {
+  async findManaged(user: AuthUser, id: string): Promise<Court> {
     const court = this.orNotFound(await this.courts.findOneBy({ id }));
     if (user.role !== Role.ADMIN && court.ownerId !== user.id) {
       throw new ForbiddenException({

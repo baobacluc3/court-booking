@@ -4,6 +4,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from './auth/auth.module.js';
+import { BookingsModule } from './bookings/bookings.module.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
 import { CourtsModule } from './courts/courts.module.js';
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module.js';
     AuthModule,
     UsersModule,
     CourtsModule,
+    BookingsModule,
   ],
   providers: [
     {
