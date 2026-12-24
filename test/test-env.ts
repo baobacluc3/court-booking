@@ -1,6 +1,6 @@
 import { loadEnvFile } from '../src/config/load-env-file.js';
 
-/** Points the process at the test database. Refuses any other database. */
+/** Points the process at the test database and Redis. Refuses any other database. */
 export function useTestEnv(): string {
   loadEnvFile();
 
@@ -11,7 +11,14 @@ export function useTestEnv(): string {
     );
   }
 
+  // Its own Redis database: a dev app sharing the queue would take the test jobs.
+  const testRedisUrl = process.env.TEST_REDIS_URL;
+  if (!testRedisUrl) {
+    throw new Error('TEST_REDIS_URL must be set');
+  }
+
   process.env.DATABASE_URL = testUrl;
+  process.env.REDIS_URL = testRedisUrl;
   process.env.NODE_ENV = 'test';
   process.env.PORT ??= '3000';
   process.env.JWT_SECRET ??= 'e2e-only-secret-0123456789-0123456789';

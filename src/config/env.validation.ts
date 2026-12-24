@@ -26,6 +26,11 @@ export class EnvironmentVariables {
   })
   DATABASE_URL: string;
 
+  @Matches(/^rediss?:\/\/.+/, {
+    message: 'REDIS_URL must be a redis:// connection string',
+  })
+  REDIS_URL: string;
+
   /** Signs access tokens. Anyone who knows it can log in as any user. */
   @IsString()
   @MinLength(32)

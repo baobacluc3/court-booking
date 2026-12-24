@@ -5,6 +5,7 @@ describe('validateEnv', () => {
     NODE_ENV: 'development',
     PORT: '3000',
     DATABASE_URL: 'postgres://user:secret@localhost:5432/db',
+    REDIS_URL: 'redis://localhost:6379',
     JWT_SECRET: 'x'.repeat(32),
   };
 
@@ -12,7 +13,7 @@ describe('validateEnv', () => {
     expect(validateEnv(valid).PORT).toBe(3000);
   });
 
-  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL', 'JWT_SECRET'])(
+  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET'])(
     'requires %s',
     (name) => {
       expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
@@ -24,6 +25,7 @@ describe('validateEnv', () => {
     ['PORT', 'abc'],
     ['PORT', '70000'],
     ['DATABASE_URL', 'mysql://localhost/db'],
+    ['REDIS_URL', 'localhost:6379'],
     ['JWT_SECRET', 'too-short'],
   ])('rejects %s=%s', (name, value) => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);

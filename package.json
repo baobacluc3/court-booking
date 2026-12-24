@@ -26,6 +26,7 @@
     "seed": "npm run build && node dist/database/seeds/seed.js"
   },
   "dependencies": {
+    "@nestjs/bullmq": "^12.1.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^12.0.1",
@@ -36,9 +37,11 @@
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^12.0.4",
     "argon2": "^0.45.3",
+    "bullmq": "^6.9.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "nestjs-pino": "^5.3.2",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
