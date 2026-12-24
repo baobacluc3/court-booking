@@ -160,3 +160,50 @@
 - **Chọn:** mật khẩu lấy từ biến môi trường, ADMIN tách riêng với tài khoản demo. Chạy lại không tạo trùng.
 - **Loại:** ghi mật khẩu trong code.
 - **Lý do:** repo công khai, còn bản demo sẽ công khai mật khẩu USER và OWNER nhưng không công khai ADMIN.
+
+## Phase 3: Đặt sân
+
+### Endpoint xác nhận booking thủ công
+- **Vấn đề:** phase này chưa có thanh toán nên booking dừng ở PENDING, không bao giờ tới CONFIRMED; PLAN yêu cầu hỏi trước khi quyết định.
+- **Chọn:** thêm `POST /bookings/:id/confirm` (chủ sân hoặc ADMIN, chỉ chuyển PENDING → CONFIRMED), theo lựa chọn của chủ repo.
+- **Lý do:** có booking CONFIRMED thật để demo, và để luật hủy "còn ít nhất 2 giờ" (mục 5) có đường chạy tới thay vì nằm chết trong code.
+
+### Giờ Việt Nam: cộng cố định 7 tiếng thay vì dùng Intl timezone
+- **Vấn đề:** cần đổi giữa UTC (lưu trong DB) và giờ địa phương (giờ mở cửa, ngày) để kiểm tra "trong cùng một ngày" và "trong giờ mở cửa".
+- **Chọn:** `src/common/time/vietnam-time.ts` cộng/trừ thẳng 7 tiếng bằng số học `Date`, không dùng `Intl.DateTimeFormat({ timeZone: 'Asia/Ho_Chi_Minh' })`.
+- **Loại:** dùng Intl timezone API.
+- **Lý do:** Việt Nam không đổi giờ theo mùa (không DST) nên lệch UTC luôn là +7 cố định; cộng số học đơn giản hơn, không phụ thuộc dữ liệu ICU của môi trường chạy, và dễ viết unit test thuần.
+
+### Thời lượng tính theo phút, giá làm tròn VND
+- **Vấn đề:** giờ bắt đầu/kết thúc rơi vào phút 00 hoặc 30, "thời lượng 1-4 giờ" có thể hiểu là chỉ số giờ chẵn hoặc cho phép lẻ nửa giờ (1.5h, 2.5h...).
+- **Chọn:** cho phép bất kỳ bội số 30 phút trong khoảng [60, 240] phút. Tiền = `round(giá_mỗi_giờ * phút / 60)`.
+- **Lý do:** giờ mở/đóng cửa của sân đã ở lưới 30 phút (phase 2) nên không có lý do cấm đặt 1.5 giờ. Làm tròn vì giá mỗi giờ là số nguyên nhưng nhân với 1.5 có thể ra số lẻ; bắt buộc "tiền là số nguyên VND" (mục 5) nên phải tròn ở đâu đó thay vì để INSERT thất bại.
+
+### Luật hủy: PENDING hủy lúc nào cũng được, CONFIRMED cần còn ít nhất 2 giờ
+- **Vấn đề:** mục 5 chỉ nói rõ luật "còn ít nhất 2 giờ" cho CONFIRMED; không nói PENDING.
+- **Chọn:** PENDING hủy bất cứ lúc nào (kể cả đã qua giờ bắt đầu, vì phase này booking chưa tự hết hạn); CONFIRMED áp dụng đúng luật 2 giờ.
+- **Lý do:** luật 2 giờ bảo vệ chủ sân khỏi mất khách đã xác nhận sát giờ; booking chưa xác nhận (PENDING) chưa ai cam kết gì nên không cần giữ.
+- **Mọi chuyển trạng thái là UPDATE có điều kiện** (`WHERE status IN (...)`), đúng mục 5: hai lần hủy cùng lúc, hoặc hủy trùng lúc chủ sân xác nhận, chỉ một bên thắng; bên thua nhận `409 BOOKING_NOT_CANCELLABLE`.
+
+### Hủy chỉ dành cho người đặt, không phải chủ sân hay ADMIN
+- **Chọn:** theo đúng bảng mục 7 (`POST /bookings/:id/cancel` chỉ ghi "Người đặt"), kể cả ADMIN cũng nhận 403.
+- **Lý do:** bám sát bảng quyền trong spec thay vì mặc định thêm quyền cho ADMIN; muốn đổi thì chủ repo phải quyết định rõ ràng.
+
+### Mã lỗi 23P01/40P01 và lần đặt sân đồng thời
+- **Chọn:** `23P01` (exclusion violation) → `409 SLOT_TAKEN` ngay; `40P01` (deadlock) → thử lại tối đa 2 lần rồi mới ném lỗi.
+- **Lý do:** PostgreSQL có thể deadlock khi nhiều transaction cùng ghi vào index GiST của các khoảng chồng nhau (hành vi đã biết, không phải lỗi code).
+
+### Hai controller cùng tiền tố `/courts` ở hai module khác nhau
+- **Vấn đề:** `/courts/:id/availability` và `/courts/:id/bookings` cần dữ liệu booking, còn `/courts` gốc thuộc `CourtsModule`.
+- **Chọn:** `CourtBookingsController` nằm trong `BookingsModule`, cùng tiền tố `courts` nhưng khác module; `BookingsModule` import `CourtsModule` để dùng `CourtsService`.
+- **Loại:** đặt hai route này trong `CourtsController` và cho `CourtsModule` import `BookingsModule`.
+- **Lý do:** tránh phụ thuộc vòng (`CourtsModule` ↔ `BookingsModule`); hướng phụ thuộc một chiều giống `AuthModule` dùng `UsersModule`.
+
+### Chứng minh test có giá trị
+- **Cách làm:** tạm comment hai dòng tạo extension `btree_gist` và constraint `bookings_no_overlap` trong migration, chạy lại riêng test "20 request đồng thời", rồi khôi phục.
+- **Kết quả đo được:** không có constraint, cả 20 request đều nhận `201`, bảng `bookings` có đúng 20 dòng trùng giờ trên cùng một sân (lẽ ra phải là 1 dòng thắng + 19 lần `409`). Có constraint, kết quả đúng như mong đợi: 1×201, 19×409, 1 dòng trong DB.
+
+### Số kết nối PostgreSQL tối đa
+- **Vấn đề:** test "20 request đồng thời" occasionally timeout khi chạy cùng cả bộ e2e: pool mặc định của `pg` chỉ có 10 kết nối, 20 request cùng lúc phải xếp hàng, kéo dài thời gian giữ lock trên index GiST và làm tăng khả năng deadlock dây chuyền.
+- **Chọn:** `extra: { max: 20 }` trong `databaseOptions`, áp dụng cho cả app chạy thật lẫn test.
+- **Lý do:** đã chạy lại 3 lần liên tiếp toàn bộ e2e sau khi tăng pool, không còn timeout.
