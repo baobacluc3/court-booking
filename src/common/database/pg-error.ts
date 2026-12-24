@@ -4,6 +4,8 @@ import { QueryFailedError } from 'typeorm';
 export const PgErrorCode = {
   UNIQUE_VIOLATION: '23505',
   CHECK_VIOLATION: '23514',
+  EXCLUSION_VIOLATION: '23P01',
+  DEADLOCK_DETECTED: '40P01',
 } as const;
 
 /** True when `error` is PostgreSQL refusing a query with this code. */
