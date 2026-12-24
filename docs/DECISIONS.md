@@ -207,3 +207,53 @@
 - **Vấn đề:** test "20 request đồng thời" occasionally timeout khi chạy cùng cả bộ e2e: pool mặc định của `pg` chỉ có 10 kết nối, 20 request cùng lúc phải xếp hàng, kéo dài thời gian giữ lock trên index GiST và làm tăng khả năng deadlock dây chuyền.
 - **Chọn:** `extra: { max: 20 }` trong `databaseOptions`, áp dụng cho cả app chạy thật lẫn test.
 - **Lý do:** đã chạy lại 3 lần liên tiếp toàn bộ e2e sau khi tăng pool, không còn timeout.
+
+## Phase 4: Tự hủy booking quá hạn
+
+### PostgreSQL giữ sự thật, Redis chỉ nhắc việc
+- **Vấn đề:** ghi booking vào PostgreSQL và thêm job vào Redis là hai hệ thống, không có transaction chung. Bước sau có thể thất bại khi bước trước đã xong.
+- **Chọn:** hạn giữ chỗ nằm ở cột `expires_at`. Delayed job chỉ giúp hết hạn đúng lúc; job quét mỗi phút đọc `expires_at` nên bắt được mọi booking bị sót.
+- **Loại:** chỉ dùng delayed job (mất job thì giờ đó bị khóa mãi); chỉ dùng job quét (đơn giản hơn nhưng trễ tới một phút); transactional outbox (thêm một bảng mà vẫn phải có job quét).
+- **Khi Redis chết:** booking vẫn 201, việc hết hạn bị trễ tới khi Redis chạy lại.
+
+### Không chờ Redis khi trả lời request
+- **Vấn đề:** mất kết nối thì `queue.add()` không báo lỗi mà chờ kết nối lại, nên `await` sẽ treo `POST /bookings`.
+- **Chọn:** gọi `add()` không `await`, có `.catch()` ghi log.
+- **Loại:** `await` kèm `enableOfflineQueue: false`: `@nestjs/bullmq` cho worker dùng chung cấu hình kết nối với queue, mà worker thì cần chờ kết nối lại. BullMQ cũng ghi rõ cách này vẫn treo nếu Redis chết từ lúc khởi động.
+- **Đã thử:** thêm lại `await` thì test "never answers" fail vì hết giờ.
+
+### Job chạy hai lần vẫn đúng
+- **Vấn đề:** BullMQ đảm bảo chạy ít nhất một lần, không phải đúng một lần.
+- **Chọn:** `UPDATE ... WHERE id = ? AND status = 'PENDING' AND expires_at <= now`. Không khớp thì không làm gì và job vẫn thành công.
+- **Đã thử:** bỏ `status = 'PENDING'` thì 2 test fail (booking CONFIRMED bị hết hạn); bỏ điều kiện `expires_at` thì test "does nothing before expires_at" fail.
+- **Hệ quả:** hủy hoặc xác nhận booking không cần xóa job. Job tới hạn thấy không còn PENDING thì bỏ qua.
+
+### `jobId`, retry và dọn job
+- **Chọn:** `jobId` là id của booking nên mỗi booking có tối đa một job đang chờ. Thử 5 lần, chờ 1, 2, 4, 8 giây; vẫn lỗi thì còn job quét. Job xong thì xóa, giữ 1000 job lỗi gần nhất để xem lại.
+
+### Lên lịch job quét khi worker sẵn sàng
+- **Chọn:** `upsertJobScheduler` trong sự kiện `ready` của worker.
+- **Loại:** gọi trong `onApplicationBootstrap`: Redis chết lúc khởi động thì phải chọn giữa treo app và bỏ luôn lịch.
+- **Lý do:** app khởi động được khi chưa có Redis. Upsert nên khởi động lại hoặc chạy nhiều instance vẫn chỉ có một lịch.
+- **Hạn chế:** `ready` chỉ phát một lần. Nếu Redis mất sạch dữ liệu khi app đang chạy thì lịch mất tới khi khởi động lại app. Compose bật AOF để dữ liệu sống qua lần khởi động lại Redis; khi deploy cũng cần Redis có persistence và `maxmemory-policy noeviction`.
+
+### Đóng app
+- **Chọn:** đóng worker ở `onModuleDestroy` (chờ job đang chạy, lúc này PostgreSQL còn mở), đóng queue ở `onApplicationShutdown` (sau khi HTTP xong). Mỗi bước tối đa 3 giây, quá thì ngắt kết nối.
+- **Loại:** để mặc cho `@nestjs/bullmq` tự đóng. Thứ tự của nó đúng, nhưng `close()` chờ Redis trả lời.
+- **Đã đo:** tắt Redis thật rồi `app.close()`: trước khi sửa quá 15 giây chưa xong, sau khi sửa khoảng 3 giây. `test/redis-outage.e2e-spec.ts` cắt kết nối TCP thật để giữ hành vi này.
+- **Hệ quả:** job bị ngắt giữa chừng sẽ được chạy lại, và chạy lại là an toàn.
+
+### `/health` không kiểm tra Redis
+- **Lý do:** Redis chết thì API vẫn phục vụ được. Trả 503 sẽ khiến nền tảng deploy ngừng gửi request tới một app còn dùng tốt.
+
+### Booking quá hạn nhưng job chưa chạy
+- **Chọn:** `status` quyết định, không phải `expires_at`. Trong khoảng trễ đó booking vẫn giữ chỗ, và chủ sân vẫn xác nhận được.
+- **Lý do:** cùng một luật với constraint `bookings_no_overlap`, vốn chỉ nhìn `status`.
+- **Dữ liệu cũ:** booking tạo ở phase 3 có `expires_at` null nên không tự hết hạn. Project chưa deploy nên không viết migration cho chúng.
+
+### Redis cho test
+- **Chọn:** database số 1 trên cùng Redis (`TEST_REDIS_URL`).
+- **Lý do:** nếu dùng chung với app dev đang chạy, worker của app dev sẽ lấy mất job của test.
+
+### Thư viện ngoài bảng ở mục 3
+- `ioredis`: driver Redis mà `bullmq` cần, tương tự `pg` với TypeORM.
