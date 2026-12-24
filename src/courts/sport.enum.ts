@@ -1,0 +1,6 @@
+export enum Sport {
+  FOOTBALL = 'FOOTBALL',
+  BADMINTON = 'BADMINTON',
+  TENNIS = 'TENNIS',
+  PICKLEBALL = 'PICKLEBALL',
+}

@@ -1,9 +1,15 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { isPgError, PgErrorCode } from '../common/database/pg-error.js';
+import type { AuthUser } from '../common/decorators/current-user.decorator.js';
+import type { Role } from './role.enum.js';
 import { User } from './user.entity.js';
-
-const PG_UNIQUE_VIOLATION = '23505';
 
 @Injectable()
 export class UsersService {
@@ -26,10 +32,7 @@ export class UsersService {
       return await this.users.save(this.users.create(data));
     } catch (error) {
       // The unique constraint decides, so two sign-ups at once cannot both win.
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION
-      ) {
+      if (isPgError(error, PgErrorCode.UNIQUE_VIOLATION)) {
         throw new ConflictException({
           code: 'EMAIL_TAKEN',
           message: 'Email is already registered',
@@ -37,5 +40,25 @@ export class UsersService {
       }
       throw error;
     }
+  }
+
+  async changeRole(admin: AuthUser, id: string, role: Role): Promise<User> {
+    // Otherwise the last admin could lock everyone out.
+    if (admin.id === id) {
+      throw new ForbiddenException({
+        code: 'CANNOT_CHANGE_OWN_ROLE',
+        message: 'You cannot change your own role',
+      });
+    }
+
+    await this.users.update({ id }, { role });
+    const user = await this.findById(id);
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+    return user;
   }
 }

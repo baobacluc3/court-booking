@@ -116,3 +116,47 @@
 - **Chọn:** `test/global-setup-e2e.ts` xóa sạch database test rồi chạy toàn bộ migration.
 - **Loại:** `synchronize: true` cho riêng test.
 - **Lý do:** test chạy trên đúng schema thật, và migration hỏng thì lộ ra ngay.
+
+## Phase 2: Sân và phân quyền
+
+### Hai lớp phân quyền
+- **Vấn đề:** có quyền theo role và quyền theo chủ sở hữu.
+- **Chọn:** `RolesGuard` xét role từ token; `CourtsService.findManaged()` xét chủ sân.
+- **Loại:** guard tự đọc sân từ database.
+- **Lý do:** service đằng nào cũng phải đọc sân. Guard không cần biết về bảng `courts`.
+- **Lưu ý:** `RolesGuard` đăng ký sau `JwtAuthGuard` vì cần `request.user`.
+- **Đã thử:** bỏ kiểm tra chủ sân thì 2 test fail, bỏ `RolesGuard` thì 3 test fail.
+
+### Sân đã ẩn
+- **Chọn:** `GET /courts/:id` trả 404. Chủ sân hoặc ADMIN bật lại bằng PATCH `isActive: true`.
+- **Loại:** ẩn vĩnh viễn.
+- **Hạn chế:** chưa có API liệt kê sân đã ẩn, chủ sân phải giữ id để bật lại.
+
+### Chủ sân luôn là người tạo
+- **Loại:** ADMIN gửi `ownerId` để tạo hộ.
+- **Lý do:** bớt trường hợp phải kiểm tra. Gửi `ownerId` thì trả 400.
+
+### Giờ mở cửa
+- **Chọn:** phút 00 hoặc 30, giờ đóng tối đa 24:00. Điều kiện giờ đóng sau giờ mở là check constraint, vi phạm thì đổi mã `23514` thành `400 INVALID_OPENING_HOURS`.
+- **Loại:** so sánh trong service.
+- **Lý do:** PATCH có thể chỉ gửi một trong hai giờ. Hai PATCH cùng lúc có thể đều hợp lệ khi xét riêng nhưng sai khi gộp lại; database luôn thấy giá trị hiện tại.
+
+### PATCH chỉ ghi field được gửi
+- **Chọn:** `repository.update()` với đúng DTO.
+- **Loại:** đọc entity, gán field rồi `save()`.
+- **Lý do:** `save()` có thể ghi đè giá trị cũ lên thay đổi vừa xảy ra, ví dụ làm hiện lại sân vừa bị ẩn.
+- **Lưu ý:** gửi `null` bị trả 400 nhờ `skipNullProperties: false`.
+
+### Danh sách sân
+- **Chọn:** phân trang bằng `page` và `limit`; `sort` và `order` theo whitelist; luôn sắp thêm theo `id`.
+- **Lý do:** nhiều sân cùng giá mà không có `id` phân định thì một sân có thể nằm ở hai trang.
+- **Giới hạn trên của số:** giá tối đa 100.000.000 VND mỗi giờ để tổng tiền 4 giờ vẫn vừa cột `int`; `page` tối đa 1.000.000 để OFFSET không vượt giới hạn.
+
+### Đổi role
+- **Chọn:** ADMIN không đổi được role của chính mình (403), để không lỡ mất ADMIN cuối cùng.
+- **Hệ quả:** role mới có hiệu lực khi access token được làm mới, chậm nhất 15 phút. OWNER bị hạ xuống USER thì sân vẫn hiển thị, chỉ ADMIN quản lý được.
+
+### Seed
+- **Chọn:** mật khẩu lấy từ biến môi trường, ADMIN tách riêng với tài khoản demo. Chạy lại không tạo trùng.
+- **Loại:** ghi mật khẩu trong code.
+- **Lý do:** repo công khai, còn bản demo sẽ công khai mật khẩu USER và OWNER nhưng không công khai ADMIN.

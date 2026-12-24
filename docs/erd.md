@@ -3,6 +3,7 @@
 ```mermaid
 erDiagram
     users ||--o{ refresh_tokens : "có"
+    users ||--o{ courts : "sở hữu"
 
     users {
         uuid id PK
@@ -22,5 +23,20 @@ erDiagram
         timestamptz expires_at
         timestamptz revoked_at "null: chưa thu hồi"
         timestamptz created_at
+    }
+
+    courts {
+        uuid id PK
+        uuid owner_id FK
+        varchar name
+        enum sport "FOOTBALL, BADMINTON, TENNIS, PICKLEBALL"
+        varchar district
+        varchar address
+        int price_per_hour "VND, > 0"
+        time open_time "giờ Việt Nam"
+        time close_time "sau open_time, tối đa 24:00"
+        boolean is_active "false: đã ẩn"
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
