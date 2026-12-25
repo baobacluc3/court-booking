@@ -257,3 +257,40 @@
 
 ### Thư viện ngoài bảng ở mục 3
 - `ioredis`: driver Redis mà `bullmq` cần, tương tự `pg` với TypeORM.
+
+## Phase 7: Deploy
+
+### Nơi deploy
+- **Chọn:** Railway, theo lựa chọn của chủ repo. App, PostgreSQL và Redis ở cùng một chỗ, app chạy liên tục, có bước pre-deploy cho migration.
+- **Loại:** Render bản free: app ngủ sau 15 phút nên booking không tự hết hạn đúng lúc, PostgreSQL free bị xóa sau 30 ngày.
+- **Đổi lại:** tính tiền theo RAM và CPU dùng thật, có thể vượt mức $5 mỗi tháng.
+
+### Cấu hình trên dashboard, không dùng `railway.json`
+- **Lý do:** Railway đã ngừng khuyến khích `railway.json` và chỉ hỗ trợ service cũ tới 2027-01-01. Các giá trị cần đặt ghi trong `docs/DEPLOY.md`.
+
+### Migration chạy ở bước pre-deploy
+- **Vấn đề:** nhiều instance khởi động cùng lúc sẽ cùng chạy migration.
+- **Chọn:** `npm run release`, chạy một lần trước khi bản mới nhận request.
+- **Loại:** `migrationsRun: true` hoặc chạy migration trong `CMD`.
+- **Lý do:** migration lỗi thì deploy dừng và bản cũ vẫn chạy.
+
+### Dockerfile ba stage
+- **Chọn:** stage build có dev dependencies, stage `deps` chỉ có production dependencies, stage cuối chép kết quả của hai stage kia và chạy bằng user `node`.
+- **Lý do:** image cuối không có source TypeScript và công cụ build. File thuộc về root nên app bị chiếm quyền cũng không sửa được code.
+- **`CMD` gọi thẳng `node`:** để tiến trình node trực tiếp nhận SIGTERM và chạy phần đóng worker, queue của phase 4.
+- **`node:26-slim` thay vì alpine:** Debian dùng glibc, là môi trường phổ biến nhất của các gói có mã native như `argon2`. Đổi lại image lớn hơn.
+
+### `.dockerignore` chặn tất cả rồi mở từng file
+- **Loại:** liệt kê những thứ cần bỏ.
+- **Lý do:** quên một dòng thì build lỗi ngay, thay vì âm thầm chép `.env` vào image.
+
+### Rate limit sau proxy
+- **Vấn đề:** sau proxy, `req.ip` là IP của proxy, nên mọi người dùng chung một giới hạn 10 lần đăng nhập mỗi phút.
+- **Chọn:** `ClientIpThrottlerGuard` đọc IP từ header có tên trong `CLIENT_IP_HEADER`. Trên Railway là `X-Real-IP`, header mà tài liệu của họ ghi là IP của client.
+- **Loại:** `trust proxy` của Express: nó đếm số proxy trong `X-Forwarded-For`, mà Railway không công bố con số này.
+- **Mặc định tắt:** không có proxy thì client tự gửi header này được và né được rate limit.
+- **Hạn chế:** việc Railway luôn ghi đè `X-Real-IP` mới chỉ thấy trên diễn đàn của họ, chưa có trong tài liệu chính thức.
+
+### CI chạy thử image
+- **Chọn:** job `docker` build image, chạy migration và seed hai lần, khởi động app, gọi `/health`, đăng nhập, rồi gửi SIGTERM.
+- **Lý do:** e2e chạy từ source nên không phát hiện được image thiếu file hoặc thiếu dependency.
