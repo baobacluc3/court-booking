@@ -24,7 +24,7 @@ import { RefreshToken } from './refresh-token.entity.js';
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
-    // Per IP and per route: 10 requests a minute where ThrottlerGuard is used.
+    // Per IP and per route: 10 requests a minute where ClientIpThrottlerGuard is used.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 10 }],
       errorMessage: 'Too many requests, try again later',

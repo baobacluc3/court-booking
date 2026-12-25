@@ -3,6 +3,7 @@ import { plainToInstance, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -35,6 +36,16 @@ export class EnvironmentVariables {
   @IsString()
   @MinLength(32)
   JWT_SECRET: string;
+
+  /**
+   * Header in which the proxy puts the client IP, for the rate limit.
+   * Set it only behind a proxy that always overwrites this header.
+   */
+  @IsOptional()
+  @Matches(/^[a-z0-9-]+$/i, {
+    message: 'CLIENT_IP_HEADER must be a header name',
+  })
+  CLIENT_IP_HEADER?: string;
 }
 
 /** Throws when a variable is missing or wrong, so the app does not start. */

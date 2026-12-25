@@ -27,6 +27,7 @@ describe('validateEnv', () => {
     ['DATABASE_URL', 'mysql://localhost/db'],
     ['REDIS_URL', 'localhost:6379'],
     ['JWT_SECRET', 'too-short'],
+    ['CLIENT_IP_HEADER', 'not a header'],
   ])('rejects %s=%s', (name, value) => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);
   });
