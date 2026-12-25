@@ -1,0 +1,8 @@
+# Ignore everything, then allow what the build needs. A new secret file is left out by default.
+*
+!package.json
+!package-lock.json
+!nest-cli.json
+!tsconfig.json
+!tsconfig.build.json
+!src
