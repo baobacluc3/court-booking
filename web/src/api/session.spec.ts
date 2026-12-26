@@ -42,7 +42,7 @@ describe('session', () => {
 
     await login(credentials);
     expect(isLoggedIn()).toBe(true);
-    expect(localStorage.getItem('session')).toMatch(/^\d+$/);
+    expect(localStorage.getItem('session')).toMatch(/^[\d.e-]+$/);
 
     await logout();
     expect(isLoggedIn()).toBe(false);
@@ -74,6 +74,8 @@ describe('session', () => {
   });
 
   it('refreshes once for requests that fail together', async () => {
+    // The clock stands still: all of this may happen within one millisecond.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const requests = apiWithExpiredToken();
     await login(credentials);
 
@@ -82,6 +84,7 @@ describe('session', () => {
     expect(
       pathsOf(requests).filter((path) => path === '/auth/refresh'),
     ).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('ends the login when the refresh token is refused', async () => {

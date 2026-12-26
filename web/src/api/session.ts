@@ -7,11 +7,11 @@ import { ApiError, type Method, type RequestOptions, send } from './client.ts';
 
 /**
  * Says that somebody is logged in. It is in localStorage, which all tabs share,
- * and its value changes with every login and refresh. Not a secret.
+ * and it gets another random value with every login and refresh. Not a secret.
  */
 const KEY = 'session';
 const session = () => localStorage.getItem(KEY);
-const renewed = () => localStorage.setItem(KEY, String(Date.now()));
+const renewed = () => localStorage.setItem(KEY, String(Math.random()));
 const ended = () => localStorage.removeItem(KEY);
 
 export const isLoggedIn = () => session() !== null;

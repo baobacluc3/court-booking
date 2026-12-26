@@ -120,12 +120,13 @@ function DateChoice({
 
   // The day in the address may be weeks ahead, outside the visible part of the row.
   useEffect(() => {
-    const chosen = row.current?.querySelector('label:has(:checked)');
+    const chosen = row.current?.querySelector<HTMLElement>(
+      'label:has(:checked)',
+    );
     if (row.current && chosen) {
-      row.current.scrollLeft +=
-        chosen.getBoundingClientRect().left -
-        row.current.getBoundingClientRect().left -
-        16;
+      // Below zero it stays at the start. The 48 pixels show some of the next day.
+      const end = chosen.offsetLeft + chosen.offsetWidth + 48;
+      row.current.scrollLeft = end - row.current.clientWidth;
     }
   }, []);
 
@@ -134,13 +135,13 @@ function DateChoice({
       <legend className="mb-2 text-xl font-bold">Chọn ngày</legend>
       <div
         ref={row}
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-3"
+        className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-3"
       >
         {dates.map((date, i) => (
           <Choice
             key={date}
             name="date"
-            className={`${CHIP} shrink-0 flex-col py-1.5 leading-tight`}
+            className={`${CHIP} w-22 shrink-0 flex-col py-1.5 leading-tight`}
             checked={date === value}
             onChange={() => onChange(date)}
           >

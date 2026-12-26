@@ -162,7 +162,7 @@ test('the owner confirms, and the page of the customer shows it by itself', asyn
     .getByRole('listitem')
     .filter({ hasText: court })
     .filter({ hasText: day })
-    .filter({ hasText: start })
+    .filter({ hasText: `${start}–` }) // 07:00–08:00, not 06:00–07:00
     .getByRole('button', { name: 'Xác nhận' })
     .click();
   await expect(owner.getByText(/^Đã xác nhận .* cho Khách 1/)).toBeVisible();
