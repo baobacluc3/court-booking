@@ -4,7 +4,7 @@ REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL
 Trọng tâm kỹ thuật: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân, kể cả khi nhiều request đến cùng lúc.
 Booking chưa được xác nhận sau 10 phút sẽ tự hết hạn và trả lại chỗ.
 
-**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web đã tìm sân, đặt và hủy được; chủ sân chưa xác nhận được trên web. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
+**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web đã đủ luồng chính: khách tìm sân, đặt và hủy; chủ sân xác nhận. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ## Demo
 

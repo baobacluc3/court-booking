@@ -1,7 +1,7 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2, W3.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2, W3, W4.
 
 Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
@@ -12,7 +12,7 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 3. **Đăng nhập bằng cookie.** Login và refresh đặt cả hai token vào cookie `httpOnly`, JSON không trả token nữa. Hợp đồng API thay đổi, nhưng chưa deploy nên chưa ảnh hưởng ai. Chi tiết, phương án khác và phần chưa kiểm chứng ở mục 4.
 4. **Booking trả thêm dữ liệu:** `expiresAt`, `courtName`, `courtDistrict`, `courtAddress`, `customerName`. Chủ sân thấy họ tên khách, không thấy email. Thêm endpoint `GET /bookings/pending`. Không cần migration.
 5. **Không làm màn hình ADMIN.** Đổi role vẫn qua Swagger.
-6. **Lỗi phân quyền có sẵn.** Chủ sân bị hạ xuống USER vẫn xác nhận được booking trên sân cũ, vì `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu. DECISIONS.md lại ghi chỉ ADMIN quản lý được sân đó. Sẽ thêm `@Roles(OWNER, ADMIN)` ở phase W4.
+6. **Lỗi phân quyền có sẵn.** Chủ sân bị hạ xuống USER vẫn xác nhận được booking trên sân cũ, vì `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu. DECISIONS.md lại ghi chỉ ADMIN quản lý được sân đó. Đã thêm `@Roles(OWNER, ADMIN)` ở phase W4.
 
 ## 2. Cách tổ chức
 
@@ -68,10 +68,10 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 **Tự kiểm tra:** Web đã ẩn giờ bận, vì sao vẫn phải xử lý 409?
 
 ### Phase W4: Chủ sân xác nhận
-- [ ] API: `GET /bookings/pending` cho OWNER và ADMIN, trả booking PENDING trên mọi sân của người gọi (ADMIN thấy mọi sân), sắp hết hạn đứng trước. Khai báo trước `GET /bookings/:id`, nếu không chữ "pending" bị đọc thành id và trả 400.
-- [ ] API: booking thêm `customerName`; sửa phân quyền của confirm theo quyết định 6.
-- [ ] Màn hình chờ xác nhận: tên khách, sân, giờ, thời gian còn lại, nút xác nhận. Hỏi lại mỗi 15 giây kể cả khi tab đang ẩn, số booking chờ hiện trên tiêu đề tab.
-- [ ] Không có nút từ chối, vì spec chỉ cho người đặt hủy. Màn hình ghi rõ booking không được xác nhận sẽ tự hết hạn.
+- [x] API: `GET /bookings/pending` cho OWNER và ADMIN, trả booking PENDING trên mọi sân của người gọi (ADMIN thấy mọi sân), sắp hết hạn đứng trước. Khai báo trước `GET /bookings/:id`, nếu không chữ "pending" bị đọc thành id và trả 400.
+- [x] API: booking thêm `customerName`; sửa phân quyền của confirm theo quyết định 6.
+- [x] Màn hình chờ xác nhận: tên khách, sân, giờ, thời gian còn lại, nút xác nhận. Hỏi lại mỗi 15 giây kể cả khi tab đang ẩn, số booking chờ hiện trên tiêu đề tab.
+- [x] Không có nút từ chối, vì spec chỉ cho người đặt hủy. Màn hình ghi rõ booking không được xác nhận sẽ tự hết hạn.
 
 **Xong khi:** chủ sân xác nhận thì trang của khách tự chuyển sang CONFIRMED. E2e có: USER gọi endpoint mới → 403; chủ sân A không thấy booking trên sân của chủ sân B.
 **Tự kiểm tra:** Hỏi lại định kỳ hơn và kém gì so với WebSocket?

@@ -498,3 +498,25 @@
 ### Hỏi lại trước khi hủy bằng `<dialog>` của HTML
 - **Lý do:** trình duyệt lo sẵn việc giữ focus trong hộp thoại, phím Esc và trả focus về nút cũ. Nút đứng đầu là "Giữ lại", nên bấm Enter nhầm không làm mất lượt đặt.
 - Hủy bị từ chối thì tải lại trạng thái: có thể lần bấm trước đã hủy xong mà câu trả lời không về tới.
+
+## Web, phase W4: Chủ sân xác nhận
+
+### `GET /bookings/pending` cho mọi sân của chủ sân
+- **Vấn đề:** chủ sân chỉ có 10 phút để xác nhận, mà API mới có danh sách booking theo từng sân.
+- **Chọn:** một endpoint trả booking PENDING trên mọi sân của người gọi, sắp hết hạn đứng trước, gồm cả sân đã ẩn (sân ẩn thì booking cũ vẫn còn). ADMIN thấy mọi sân.
+- **Loại:** web gọi `GET /courts/:id/bookings` cho từng sân: 15 sân là 15 request mỗi lần hỏi, và API không có danh sách sân của một chủ sân.
+- **Đã đo:** bảng có 200.040 booking, máy dev, từng request một: p50 22 ms, p95 28 ms. `EXPLAIN ANALYZE` cho thấy PostgreSQL đọc cả bảng. Index để dành cho phase 6, đúng như PLAN.md.
+
+### Hỏi lại định kỳ thay vì WebSocket
+- **Chọn:** hỏi lại mỗi 15 giây, kể cả khi tab đang ẩn. Số lượt chờ hiện trên đầu trang và trên tiêu đề tab.
+- **Lý do:** chậm 15 giây trong 10 phút giữ chỗ là chấp nhận được. Không phải giữ kết nối, không phải lo kết nối lại, và chạy được với nhiều instance mà không cần chia sẻ sự kiện giữa chúng.
+- **Hạn chế:** trình duyệt có thể giãn đồng hồ của tab ẩn lâu ([Chrome](https://developer.chrome.com/blog/timer-throttling-in-chrome-88) còn mỗi phút một lần). Đóng tab thì không có thông báo nào.
+- Hỏi lại mà lỗi thì trang báo lỗi và vẫn giữ danh sách cũ. Im lặng thì chủ sân tưởng là chưa có ai đặt.
+
+### Chủ sân bị hạ quyền không xác nhận được nữa
+- **Vấn đề:** `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu, nên người đã bị hạ xuống USER vẫn xác nhận được booking trên sân cũ. Trái với quyết định "Đổi role" ở phase 2.
+- **Chọn:** thêm `@Roles(OWNER, ADMIN)`, giống các endpoint quản lý sân khác.
+- **Đã thử:** bỏ dòng đó thì test "answers 403 for an owner who is only a USER now" fail. Bỏ điều kiện lọc theo chủ sân ở endpoint trên thì test "does not show one owner the bookings of another" fail.
+
+### Không có nút từ chối
+- **Lý do:** spec chỉ cho người đặt hủy. Chủ sân không nhận thì không cần làm gì, hết 10 phút booking tự hết hạn. Màn hình ghi rõ điều này.
