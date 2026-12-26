@@ -151,11 +151,15 @@ export class BookingsService {
     };
   }
 
-  /** The booker, the court's owner, or ADMIN may view a booking. */
+  /**
+   * The booker, the court's owner, or ADMIN may view a booking. The role counts
+   * too: a court keeps its ownerId when its owner is made a USER.
+   */
   async findForViewer(user: AuthUser, id: string): Promise<Booking> {
     const booking = await this.findOrThrow(id);
     const isBooker = booking.userId === user.id;
-    const isCourtOwner = booking.court.ownerId === user.id;
+    const isCourtOwner =
+      user.role === Role.OWNER && booking.court.ownerId === user.id;
     if (!isBooker && !isCourtOwner && user.role !== Role.ADMIN) {
       throw new ForbiddenException();
     }

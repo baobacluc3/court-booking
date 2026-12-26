@@ -142,6 +142,18 @@ describe('Bookings', () => {
       expect(heldFor / 60_000).toBeCloseTo(10, 1);
     });
 
+    it('keeps the price of the day it was made', async () => {
+      const booking = (await create(user).expect(201)).body as BookingBody;
+      await http()
+        .patch(`/api/v1/courts/${court.id}`)
+        .set('Authorization', ownerA.auth)
+        .send({ pricePerHour: 250_000 })
+        .expect(200);
+
+      const { body } = await getOne(user, booking.id).expect(200);
+      expect(body.totalPrice).toBe(100_000);
+    });
+
     it('answers 401 without a token', async () => {
       await http()
         .post('/api/v1/bookings')
@@ -392,9 +404,13 @@ describe('Bookings', () => {
         await create(user, slot(5, '10:00', '11:00')).expect(201)
       ).body as BookingBody;
       // What the next access token says after an ADMIN changed the role.
-      const auth = authFor(app, { id: ownerA.id, role: Role.USER });
+      const formerOwner = {
+        id: ownerA.id,
+        auth: authFor(app, { id: ownerA.id, role: Role.USER }),
+      };
 
-      await confirm({ id: ownerA.id, auth }, booking.id).expect(403);
+      await confirm(formerOwner, booking.id).expect(403);
+      await getOne(formerOwner, booking.id).expect(403);
       expect((await getOne(user, booking.id)).body.status).toBe('PENDING');
     });
 
