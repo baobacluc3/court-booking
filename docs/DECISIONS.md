@@ -392,3 +392,36 @@
 ### Không cache dài hạn file tĩnh
 - **Chọn:** giữ mặc định `max-age=0` kèm ETag: trình duyệt hỏi lại mỗi lần và thường nhận 304.
 - **Loại:** cache một năm cho `/assets` (tên file có mã băm nên an toàn). Bớt được vài request, đổi lại thêm cấu hình; đặt nhầm cho cả `index.html` thì người dùng kẹt ở bản cũ.
+
+## Web, phase W1: Xem sân
+
+### Bộ lọc nằm trên địa chỉ trang
+- **Vấn đề:** F5, nút Back và link gửi cho bạn bè phải giữ nguyên bộ lọc. Ai cũng sửa được địa chỉ, mà API đọc `maxPrice=` thành 0 và trả danh sách trống.
+- **Chọn:** địa chỉ là nơi duy nhất giữ bộ lọc. `readFilters()` chỉ nhận giá trị có trong danh sách lựa chọn, giá trị khác coi như không lọc. Đổi bộ lọc thì thay địa chỉ hiện tại và về trang 1; chuyển trang là link thật nên Back hoạt động.
+- **Loại:** giữ bộ lọc trong `useState` (F5 là mất); gửi thẳng tham số trên địa chỉ cho API.
+
+### Web tự tính giờ đặt được
+- **Vấn đề:** API trả các khoảng trống, gồm cả giờ đã qua của hôm nay và khoảng trống dưới 1 giờ.
+- **Chọn:** hàm thuần `startOptions(khoảng trống, now)` trong `web/src/courts/booking-times.ts`, có unit test. Giới hạn "không quá 30 ngày" tính theo 30 × 24 giờ như API, nên ngày cuối chỉ đặt được tới giờ hiện tại.
+- **Loại:** sửa API để trả sẵn danh sách giờ. Endpoint này chỉ trả lời "khi nào sân trống"; bước 30 phút hay thời lượng là cách hiển thị.
+- **Hệ quả:** luật đặt sân nằm ở hai nơi. API vẫn kiểm tra lại, nên web sai thì người dùng nhận thông báo lỗi chứ không có booking sai.
+
+### Luôn là giờ Việt Nam
+- **Vấn đề:** máy của người xem có thể ở múi giờ khác. `new Date().toISOString().slice(0, 10)` cho ngày UTC, tức là ngày hôm qua trong khoảng 00:00 đến 07:00 ở Việt Nam.
+- **Chọn:** cộng cố định 7 giờ như phía API, gói trong `web/src/lib/vietnam-time.ts`. Kết thúc lúc nửa đêm hiện là 24:00 của ngày đó.
+- **Loại:** thêm thư viện ngày giờ (chỉ cần vài hàm ngắn).
+
+### Ngày, giờ và thời lượng đang chọn cũng nằm trên địa chỉ
+- **Lý do:** đăng nhập xong (phase W2) quay lại đúng lựa chọn đó mà không cần lưu ở đâu khác. Giờ vừa bị người khác đặt thì không còn trong danh sách, nên tự thành "chưa chọn".
+
+### Dải giờ chỉ để nhìn, chọn bằng nút radio thật
+- **Vấn đề:** trên điện thoại, nửa giờ trên dải chỉ rộng khoảng 9 px, không bấm được.
+- **Chọn:** dải giờ là hình có mô tả bằng chữ cho trình đọc màn hình. Ngày, giờ, thời lượng là `<input type="radio">` được trang trí thành nút, nên phím mũi tên và trình đọc màn hình dùng được mà không phải viết thêm.
+
+### Kiểu dữ liệu sinh từ Swagger
+- **Chọn:** `npm run api:types` đọc `/docs-json` và ghi `web/src/api/schema.d.ts`. File này được commit; CI sinh lại từ image đang chạy và so sánh, nên đổi DTO mà quên cập nhật web thì CI đỏ.
+- **Loại:** chép tay kiểu dữ liệu. Công cụ chạy qua `npx` với TypeScript 5 riêng, vì nó chưa nhận TypeScript 6 của `web/`.
+- **Giới hạn:** Swagger chỉ mô tả câu trả lời thành công. Mã lỗi vẫn phải dịch bằng một bảng viết tay.
+
+### Gọi API lỗi thì thử lại khi nào
+- **Chọn:** lỗi 4xx không thử lại, lỗi mạng và 5xx thử lại 2 lần, chỉ với request đọc. `networkMode: 'always'`: mất mạng thì báo lỗi ngay. Mặc định của TanStack Query là giữ request rồi tự gửi khi có mạng, tức là một lệnh đặt sân có thể được gửi đi rất lâu sau khi bấm.

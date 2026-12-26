@@ -1,9 +1,9 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1.
 
-Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md): mỗi lần một phase, xong thì dừng chờ xác nhận. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
+Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
 ## 1. Đã quyết
 
@@ -39,11 +39,11 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md): mỗi lần mộ
 **Tự kiểm tra:** Vì sao cùng origin thì không cần CORS? F5 ở một trang con thì server phải trả gì?
 
 ### Phase W1: Xem sân
-- [ ] Danh sách sân: lọc theo môn, quận, giá, có phân trang, bộ lọc nằm trên URL. Bỏ tham số rỗng trước khi gọi API: `maxPrice=` bị hiểu là 0 và trả danh sách trống.
-- [ ] Danh sách quận là hằng số trong web, vì API so khớp chính xác từng chữ và chưa có endpoint liệt kê quận.
-- [ ] Chi tiết sân: chọn ngày, giờ, thời lượng, xem giá tạm tính.
-- [ ] Hàm thuần tính giờ đặt được, có unit test. API chỉ trả khoảng trống, nên web tự bỏ giờ đã qua của hôm nay, giờ cách hiện tại quá 30 × 24 giờ, và khoảng trống dưới 60 phút. Luôn hiện giờ Việt Nam; giờ đóng cửa 24:00 hiện đúng là 24:00.
-- [ ] Kiểu dữ liệu sinh từ `/docs-json` bằng `openapi-typescript` kèm TypeScript 5, vì công cụ này chưa nhận bản 6. CI sinh lại và so với file đã commit.
+- [x] Danh sách sân: lọc theo môn, quận, giá, có phân trang, bộ lọc nằm trên URL. Bỏ tham số rỗng trước khi gọi API: `maxPrice=` bị hiểu là 0 và trả danh sách trống.
+- [x] Danh sách quận là hằng số trong web, vì API so khớp chính xác từng chữ và chưa có endpoint liệt kê quận.
+- [x] Chi tiết sân: chọn ngày, giờ, thời lượng, xem giá tạm tính.
+- [x] Hàm thuần tính giờ đặt được, có unit test. API chỉ trả khoảng trống, nên web tự bỏ giờ đã qua của hôm nay, giờ cách hiện tại quá 30 × 24 giờ, và khoảng trống dưới 60 phút. Luôn hiện giờ Việt Nam; giờ đóng cửa 24:00 hiện đúng là 24:00.
+- [x] Kiểu dữ liệu sinh từ `/docs-json` bằng `openapi-typescript` kèm TypeScript 5, vì công cụ này chưa nhận bản 6. CI sinh lại và so với file đã commit.
 
 **Xong khi:** khách chưa đăng nhập tìm được sân và chỉ thấy những giờ thật sự đặt được.
 **Tự kiểm tra:** Vì sao `new Date().toISOString().slice(0, 10)` cho sai ngày vào sáng sớm ở Việt Nam?
