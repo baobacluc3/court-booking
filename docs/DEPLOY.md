@@ -7,7 +7,7 @@ Giá xem ngày 2026-12-25: gói Free có $5 usage mỗi tháng, không cần th�
 ## 1. Tạo project
 
 1. Tạo project mới trên Railway, thêm **PostgreSQL** và **Redis**.
-2. Thêm service từ repo GitHub này, chọn branch `main`.
+2. Thêm service từ repo GitHub này, chọn branch `main`. Trên `main` phải có `Dockerfile` và thư mục `web/`; chưa có thì merge nhánh `phase-w5` vào `main` và chờ CI xanh trước.
 3. Không bật Public Access cho PostgreSQL và Redis: app gọi chúng qua mạng nội bộ.
 
 ## 2. Biến môi trường của service app

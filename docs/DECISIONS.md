@@ -104,7 +104,7 @@
 
 ### Rate limit
 - **Chọn:** 10 request mỗi phút cho mỗi IP, tính riêng cho login và register, đếm trong bộ nhớ.
-- **Hạn chế:** chạy nhiều instance thì mỗi instance đếm riêng. Khi deploy sau proxy phải cấu hình `trust proxy`, nếu không mọi người dùng chung một IP.
+- **Hạn chế:** chạy nhiều instance thì mỗi instance đếm riêng. Sau proxy phải đặt `CLIENT_IP_HEADER`, nếu không mọi người dùng chung một IP: xem mục "Rate limit sau proxy" ở phase 7.
 
 ### UUID
 - **Chọn:** `gen_random_uuid()` có sẵn trong PostgreSQL, tắt việc TypeORM tự cài extension.
@@ -508,7 +508,7 @@
 
 ### Lỗi thì trang vẫn còn
 - Cập nhật nền bị lỗi (mất sóng, server khởi động lại): giữ dữ liệu đang có và báo lỗi, không thay cả trang bằng thông báo lỗi.
-- Một component ném lỗi thì React gỡ cả trang, chỉ còn màn hình trắng. `ErrorBoundary` bắt lỗi đó và hiện đường về trang tìm sân. Đây là class duy nhất trong web, vì React chưa có hook làm được việc này.
+- Một component ném lỗi thì React gỡ cả trang, chỉ còn màn hình trắng. `ErrorBoundary` bắt lỗi đó và hiện đường về trang tìm sân. Đây là class component duy nhất trong web, vì React chưa có hook làm được việc này.
 
 ## Web, phase W4: Chủ sân xác nhận
 
@@ -526,8 +526,15 @@
 
 ### Chủ sân bị hạ quyền không xác nhận được nữa
 - **Vấn đề:** `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu, nên người đã bị hạ xuống USER vẫn xác nhận được booking trên sân cũ. Trái với quyết định "Đổi role" ở phase 2.
-- **Chọn:** thêm `@Roles(OWNER, ADMIN)`, giống các endpoint quản lý sân khác.
+- **Chọn:** thêm `@Roles(OWNER, ADMIN)`, giống các endpoint quản lý sân khác. `GET /bookings/:id` cũng xét role: thiếu thì người đó vẫn xem được tên khách trên sân cũ.
 - **Đã thử:** bỏ dòng đó thì test "answers 403 for an owner who is only a USER now" fail. Bỏ điều kiện lọc theo chủ sân ở endpoint trên thì test "does not show one owner the bookings of another" fail.
+
+### Mỗi lần chỉ xác nhận một lượt
+- **Vấn đề:** nhấn đúp "Xác nhận" thì dòng đầu biến mất, dòng sau trượt lên đúng chỗ con trỏ, và cú bấm thứ hai xác nhận luôn khách kế tiếp. Chủ sân không tự gỡ xác nhận được. Còn khi mạng chậm, bấm hai dòng liền nhau mà dòng đầu bị từ chối thì chỉ thấy thông báo của dòng sau.
+- **Chọn:** bỏ qua cú bấm có `event.detail` từ 2 trở lên (trình duyệt đếm số lần bấm liên tiếp), và khóa mọi nút khi đang chờ trả lời.
+- **Loại:** hỏi lại bằng hộp thoại như khi hủy. Chủ sân có nhiều lượt chờ thì lượt nào cũng tốn thêm một lần bấm.
+- **Đã thử:** bỏ điều kiện đó thì test Playwright "a double click confirms one booking, not the next one too" fail vì API nhận 2 lần xác nhận.
+- Mất kết nối ngay sau khi bấm thì không ai biết server đã xác nhận chưa. Trang nói rõ điều đó và đưa link tới lượt đặt.
 
 ### Không có nút từ chối
 - **Lý do:** spec chỉ cho người đặt hủy. Chủ sân không nhận thì không cần làm gì, hết 10 phút booking tự hết hạn. Màn hình ghi rõ điều này.
@@ -542,5 +549,6 @@
 
 ### Dùng được chỉ bằng bàn phím, trên màn hình 360 px
 - **Chọn:** nút chọn ngày, giờ, thời lượng là `<input type="radio">` thật được vẽ lại bằng CSS. Tab, phím mũi tên và tên đọc cho trình đọc màn hình đều có sẵn, không phải tự viết.
-- **Đã kiểm tra** bằng Playwright: đặt rồi hủy một sân chỉ bằng bàn phím ở 360 px, và không trang nào phải cuộn ngang.
+- **Đã kiểm tra** bằng Playwright: đặt rồi hủy một sân chỉ bằng bàn phím ở 360 px, và không trang nào phải cuộn ngang, kể cả khi tên khách, tên sân dài 100 chữ liền nhau.
+- Tên dài như vậy tự xuống dòng nhờ `overflow-wrap: anywhere` cho `h1`, `h2`, `p`. Không áp cho cả trang: ở 360 px, nút "Pickleball" sẽ bị bẻ giữa chữ.
 - **Chưa kiểm tra:** trình đọc màn hình thật, Safari, Firefox và điện thoại thật.

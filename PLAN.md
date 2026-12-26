@@ -138,6 +138,7 @@ Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`
 | GET | /bookings/me | Đăng nhập | 3 |
 | GET | /bookings/:id | Người đặt, chủ sân, ADMIN | 3 |
 | POST | /bookings/:id/cancel | Người đặt | 3 |
+| POST | /bookings/:id/confirm | Chủ sân, ADMIN | 3 |
 | GET | /courts/:id/bookings | Chủ sân, ADMIN | 3 |
 | GET | /bookings/pending | OWNER, ADMIN | W4 |
 | POST | /bookings/:id/payments | Người đặt | 5 |

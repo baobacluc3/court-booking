@@ -15,7 +15,7 @@ Chưa deploy. Hướng dẫn ở [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Đi hết luồng đặt sân trên web:
 
-1. Đăng nhập bằng `user1@example.com`, mở một sân **có số lẻ ở cuối tên**, chọn ngày giờ rồi bấm **Đặt sân**. Trang lượt đặt đếm ngược 10 phút giữ chỗ.
+1. Đăng nhập bằng `user1@example.com`, chọn môn **Tennis** hoặc **Bóng đá** (các sân này có số lẻ ở cuối tên), mở một sân, chọn ngày giờ rồi bấm **Đặt sân**. Trang lượt đặt đếm ngược 10 phút giữ chỗ.
 2. Mở một cửa sổ ẩn danh, đăng nhập bằng `owner1@example.com`, vào **Chờ xác nhận** và bấm **Xác nhận**. Cần cửa sổ ẩn danh vì các tab thường dùng chung một phiên đăng nhập.
 3. Trang của khách tự chuyển sang **Đã xác nhận**, không cần tải lại.
 
@@ -250,6 +250,7 @@ Script cũng có thể gửi access token qua header `Authorization: Bearer <tok
 | GET | `/api/v1/courts/:id/availability?date=YYYY-MM-DD` | Công khai |
 | POST | `/api/v1/bookings` | Đăng nhập |
 | GET | `/api/v1/bookings/me` | Đăng nhập |
+| GET | `/api/v1/bookings/pending` | OWNER, ADMIN; các lượt đang chờ trên mọi sân mình quản lý |
 | GET | `/api/v1/bookings/:id` | Người đặt, chủ sân, ADMIN |
 | POST | `/api/v1/bookings/:id/cancel` | Người đặt |
 | POST | `/api/v1/bookings/:id/confirm` | Chủ sân, ADMIN |

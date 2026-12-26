@@ -12,7 +12,7 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 3. **Đăng nhập bằng cookie.** Login và refresh đặt cả hai token vào cookie `httpOnly`, JSON không trả token nữa. Hợp đồng API thay đổi, nhưng chưa deploy nên chưa ảnh hưởng ai. Chi tiết, phương án khác và phần chưa kiểm chứng ở mục 4.
 4. **Booking trả thêm dữ liệu:** `expiresAt`, `courtName`, `courtDistrict`, `courtAddress`, `customerName`. Chủ sân thấy họ tên khách, không thấy email. Thêm endpoint `GET /bookings/pending`. Không cần migration.
 5. **Không làm màn hình ADMIN.** Đổi role vẫn qua Swagger.
-6. **Lỗi phân quyền có sẵn.** Chủ sân bị hạ xuống USER vẫn xác nhận được booking trên sân cũ, vì `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu. DECISIONS.md lại ghi chỉ ADMIN quản lý được sân đó. Đã thêm `@Roles(OWNER, ADMIN)` ở phase W4.
+6. **Lỗi phân quyền có sẵn.** Chủ sân bị hạ xuống USER vẫn xác nhận được booking trên sân cũ, vì `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu. DECISIONS.md lại ghi chỉ ADMIN quản lý được sân đó. Đã thêm `@Roles(OWNER, ADMIN)` ở phase W4, và `GET /bookings/:id` cũng xét role.
 
 ## 2. Cách tổ chức
 
