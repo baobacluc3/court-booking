@@ -150,6 +150,10 @@ jobs:
           script=$(grep --only-matching '/assets/[^"]*\.js' page.html)
           curl --fail --silent --show-error --output /dev/null "http://localhost:3000$script"
           curl --silent http://localhost:3000/api/v1/nope | grep '"code":"NOT_FOUND"'
+      - name: The web app was built with the types of this API
+        run: |
+          npm run api:types --prefix web
+          git diff --exit-code web/src/api/schema.d.ts
       - name: SIGTERM closes the app before the 10 second limit
         run: |
           docker stop --time 10 app
