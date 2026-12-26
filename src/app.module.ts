@@ -1,7 +1,9 @@
+import { join } from 'node:path';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ServeStaticModule } from '@nestjs/serve-static';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from './auth/auth.module.js';
@@ -45,6 +47,13 @@ import { UsersModule } from './users/users.module.js';
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
         connection: { url: config.get('REDIS_URL', { infer: true }) },
       }),
+    }),
+    // The built web app. A GET that no controller answers gets index.html, and
+    // React picks the page. Not for these two: a wrong API path or a missing
+    // file must stay a 404.
+    ServeStaticModule.forRoot({
+      rootPath: join(import.meta.dirname, '..', 'web', 'dist'),
+      exclude: ['/api/{*path}', '/assets/{*path}'],
     }),
     HealthModule,
     AuthModule,
