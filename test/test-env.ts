@@ -22,5 +22,7 @@ export function useTestEnv(): string {
   process.env.NODE_ENV = 'test';
   process.env.PORT ??= '3000';
   process.env.JWT_SECRET ??= 'e2e-only-secret-0123456789-0123456789';
+  process.env.PAYMENT_WEBHOOK_SECRET ??=
+    'e2e-only-webhook-secret-0123456789-0123456789';
   return testUrl;
 }

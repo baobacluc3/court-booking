@@ -37,6 +37,11 @@ export class EnvironmentVariables {
   @MinLength(32)
   JWT_SECRET: string;
 
+  /** Shared with the payment gateway. Anyone who knows it can confirm bookings. */
+  @IsString()
+  @MinLength(32)
+  PAYMENT_WEBHOOK_SECRET: string;
+
   /**
    * Header in which the proxy puts the client IP, for the rate limit.
    * Set it only behind a proxy that always overwrites this header.

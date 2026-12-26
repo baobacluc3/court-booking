@@ -17,5 +17,6 @@ import { CourtBookingsController } from './court-bookings.controller.js';
   ],
   controllers: [BookingsController, CourtBookingsController],
   providers: [BookingsService, BookingExpiryProcessor],
+  exports: [BookingsService],
 })
 export class BookingsModule {}

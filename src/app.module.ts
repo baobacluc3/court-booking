@@ -11,6 +11,7 @@ import { EnvironmentVariables, validateEnv } from './config/env.validation.js';
 import { CourtsModule } from './courts/courts.module.js';
 import { databaseOptions } from './database/database.options.js';
 import { HealthModule } from './health/health.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     CourtsModule,
     BookingsModule,
+    PaymentsModule,
   ],
   providers: [
     {

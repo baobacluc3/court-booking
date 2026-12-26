@@ -7,18 +7,23 @@ describe('validateEnv', () => {
     DATABASE_URL: 'postgres://user:secret@localhost:5432/db',
     REDIS_URL: 'redis://localhost:6379',
     JWT_SECRET: 'x'.repeat(32),
+    PAYMENT_WEBHOOK_SECRET: 'y'.repeat(32),
   };
 
   it('accepts a complete config and turns PORT into a number', () => {
     expect(validateEnv(valid).PORT).toBe(3000);
   });
 
-  it.each(['NODE_ENV', 'PORT', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET'])(
-    'requires %s',
-    (name) => {
-      expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
-    },
-  );
+  it.each([
+    'NODE_ENV',
+    'PORT',
+    'DATABASE_URL',
+    'REDIS_URL',
+    'JWT_SECRET',
+    'PAYMENT_WEBHOOK_SECRET',
+  ])('requires %s', (name) => {
+    expect(() => validateEnv({ ...valid, [name]: undefined })).toThrow(name);
+  });
 
   it.each([
     ['NODE_ENV', 'staging'],
@@ -27,6 +32,7 @@ describe('validateEnv', () => {
     ['DATABASE_URL', 'mysql://localhost/db'],
     ['REDIS_URL', 'localhost:6379'],
     ['JWT_SECRET', 'too-short'],
+    ['PAYMENT_WEBHOOK_SECRET', 'too-short'],
     ['CLIENT_IP_HEADER', 'not a header'],
   ])('rejects %s=%s', (name, value) => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);

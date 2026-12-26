@@ -14,6 +14,8 @@ import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import type { PaginationQueryDto } from '../common/pagination/pagination.dto.js';
 import { startOfVietnamDay } from '../common/time/vietnam-time.js';
 import { CourtsService } from '../courts/courts.service.js';
+import { PaymentStatus } from '../payments/payment-status.enum.js';
+import { Payment } from '../payments/payment.entity.js';
 import { Role } from '../users/role.enum.js';
 import {
   BOOKING_EXPIRY_QUEUE,
@@ -143,40 +145,55 @@ export class BookingsService {
     return booking;
   }
 
-  /** Only the booker may cancel. CONFIRMED needs 2 hours of notice; PENDING does not. */
-  async cancel(
-    user: AuthUser,
-    id: string,
-    now: Date = new Date(),
-  ): Promise<Booking> {
-    const booking = await this.findOrThrow(id);
-    if (booking.userId !== user.id) {
-      throw new ForbiddenException({
-        code: 'NOT_BOOKING_OWNER',
-        message: 'You can only cancel your own booking',
+  /**
+   * Only the booker may cancel. CONFIRMED needs 2 hours of notice; PENDING does
+   * not. A payment that already succeeded becomes REFUND_REQUIRED in the same
+   * transaction, so a cancelled booking can never keep the money.
+   */
+  cancel(user: AuthUser, id: string, now: Date = new Date()): Promise<Booking> {
+    return this.bookings.manager.transaction(async (manager) => {
+      // Locked, so the status checked here is still true when it is updated.
+      const booking = await manager.findOne(Booking, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
       });
-    }
-    if (
-      booking.status === BookingStatus.CONFIRMED &&
-      !canCancelConfirmed(booking.startAt, now)
-    ) {
-      throw new ConflictException({
-        code: 'CANCELLATION_TOO_LATE',
-        message: 'Cannot cancel within 2 hours of the start time',
-      });
-    }
+      if (!booking) {
+        throw this.notFound();
+      }
+      if (booking.userId !== user.id) {
+        throw new ForbiddenException({
+          code: 'NOT_BOOKING_OWNER',
+          message: 'You can only cancel your own booking',
+        });
+      }
+      if (
+        booking.status === BookingStatus.CONFIRMED &&
+        !canCancelConfirmed(booking.startAt, now)
+      ) {
+        throw new ConflictException({
+          code: 'CANCELLATION_TOO_LATE',
+          message: 'Cannot cancel within 2 hours of the start time',
+        });
+      }
 
-    const { affected } = await this.bookings.update(
-      { id, status: In(CANCELLABLE_STATUSES) },
-      { status: BookingStatus.CANCELLED },
-    );
-    if (affected !== 1) {
-      throw new ConflictException({
-        code: 'BOOKING_NOT_CANCELLABLE',
-        message: 'Booking is not in a cancellable state',
-      });
-    }
-    return this.findOrThrow(id);
+      const { affected } = await manager.update(
+        Booking,
+        { id, status: In(CANCELLABLE_STATUSES) },
+        { status: BookingStatus.CANCELLED },
+      );
+      if (affected !== 1) {
+        throw new ConflictException({
+          code: 'BOOKING_NOT_CANCELLABLE',
+          message: 'Booking is not in a cancellable state',
+        });
+      }
+      await manager.update(
+        Payment,
+        { bookingId: id, status: PaymentStatus.SUCCEEDED },
+        { status: PaymentStatus.REFUND_REQUIRED },
+      );
+      return manager.findOneByOrFail(Booking, { id });
+    });
   }
 
   /** The court's owner or ADMIN may confirm a PENDING booking by hand. */
@@ -245,7 +262,7 @@ export class BookingsService {
       });
   }
 
-  private async findOrThrow(id: string): Promise<Booking> {
+  async findOrThrow(id: string): Promise<Booking> {
     const booking = await this.bookings.findOneBy({ id });
     if (!booking) {
       throw this.notFound();
