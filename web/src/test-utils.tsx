@@ -1,14 +1,23 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { App } from './App.tsx';
 import { createQueryClient } from './query-client.ts';
+
+// After every test. The page goes first: once the real fetch is back, a page
+// that is still open would send its next request to a real server.
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  localStorage.clear();
+});
 
 type Answer = (request: Request) => Response | Promise<Response>;
 
 /**
  * Stands in for the API. Answers "GET /courts" and the like, and returns the
- * list of requests it got. Remember vi.unstubAllGlobals() after the test.
+ * list of requests it got.
  */
 export function fakeApi(answers: Record<string, Answer>): Request[] {
   const requests: Request[] = [];

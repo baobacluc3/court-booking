@@ -18,10 +18,6 @@ const court: Court = {
 const page = (total: number) =>
   Response.json({ data: [court], meta: { page: 1, limit: 10, total } });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe('CourtsPage', () => {
   it('lists the courts, cheapest first', async () => {
     const requests = fakeApi({ 'GET /courts': () => page(1) });

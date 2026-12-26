@@ -1,4 +1,4 @@
-import { api, ApiError } from './client.ts';
+import { ApiError, send } from './client.ts';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -10,11 +10,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('api', () => {
+describe('send', () => {
   it('leaves undefined values out of the query string', async () => {
     fetchMock.mockResolvedValue(Response.json({ data: [] }));
 
-    await api('GET', '/courts', {
+    await send('GET', '/courts', {
       query: { page: 2, sport: undefined, district: 'Bình Thạnh' },
     });
 
@@ -27,7 +27,7 @@ describe('api', () => {
     fetchMock.mockResolvedValue(Response.json({ id: 'b1' }, { status: 201 }));
 
     await expect(
-      api('POST', '/bookings', { body: { courtId: 'c1' } }),
+      send('POST', '/bookings', { body: { courtId: 'c1' } }),
     ).resolves.toEqual({ id: 'b1' });
 
     expect(fetchMock.mock.calls[0][1]).toEqual({
@@ -40,7 +40,7 @@ describe('api', () => {
   it('returns undefined for 204, which has no body', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
-    await expect(api('POST', '/auth/logout')).resolves.toBeUndefined();
+    await expect(send('POST', '/auth/logout')).resolves.toBeUndefined();
   });
 
   it('throws the code of the API', async () => {
@@ -51,7 +51,7 @@ describe('api', () => {
       ),
     );
 
-    const error = await api('POST', '/bookings').catch((e: unknown) => e);
+    const error = await send('POST', '/bookings').catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 409, code: 'SLOT_TAKEN' });
@@ -62,7 +62,7 @@ describe('api', () => {
       new Response('<h1>Bad gateway</h1>', { status: 502 }),
     );
 
-    await expect(api('GET', '/courts')).rejects.toMatchObject({
+    await expect(send('GET', '/courts')).rejects.toMatchObject({
       status: 502,
       code: 'UNKNOWN_ERROR',
     });
@@ -71,7 +71,7 @@ describe('api', () => {
   it('reports a lost connection as NETWORK_ERROR', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    await expect(api('GET', '/courts')).rejects.toMatchObject({
+    await expect(send('GET', '/courts')).rejects.toMatchObject({
       status: 0,
       code: 'NETWORK_ERROR',
     });

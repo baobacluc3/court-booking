@@ -1,10 +1,6 @@
 import { screen } from '@testing-library/react';
 import { fakeApi, openApp } from './test-utils.tsx';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 it('shows a page of its own for an unknown address', () => {
   const requests = fakeApi({});
   openApp('/khong-co');

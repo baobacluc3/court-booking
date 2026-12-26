@@ -18,6 +18,9 @@ FROM node:26-slim AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
+# Optional: puts one-click demo logins on the login page. Not a secret, it ends up
+# in the JavaScript that every visitor gets.
+ARG VITE_DEMO_PASSWORD
 COPY web ./
 RUN npm run build
 

@@ -1,8 +1,10 @@
-export type Query = Record<string, string | number | undefined>;
+export type Method = 'GET' | 'POST';
 
-interface RequestOptions {
-  query?: Query;
+export interface RequestOptions {
+  query?: Record<string, string | number | undefined>;
   body?: object;
+  /** Lets the browser finish the request even when the page is left. */
+  keepalive?: boolean;
 }
 
 /** Every failed call throws this. `code` comes from the API, for example SLOT_TAKEN. */
@@ -18,11 +20,11 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls /api/v1 and returns the JSON body. Throws an ApiError when it fails. */
-export async function api<T>(
-  method: 'GET' | 'POST',
+/** One request to /api/v1. Returns the JSON body, or throws an ApiError. */
+export async function send<T>(
+  method: Method,
   path: string,
-  { query = {}, body }: RequestOptions = {},
+  { query = {}, body, keepalive }: RequestOptions = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -30,6 +32,7 @@ export async function api<T>(
       method,
       headers: body && { 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body),
+      keepalive,
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server');
@@ -55,7 +58,9 @@ export async function api<T>(
 }
 
 /** Leaves out undefined values: the API reads `maxPrice=` as 0, not as "no limit". */
-function toQueryString(query: Query): string {
+function toQueryString(
+  query: Record<string, string | number | undefined>,
+): string {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
     if (value !== undefined) {

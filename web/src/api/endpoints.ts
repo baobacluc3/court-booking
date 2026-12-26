@@ -1,13 +1,19 @@
-import { api } from './client.ts';
 import type { components, operations } from './schema.d.ts';
+import { api } from './session.ts';
 
 type Schemas = components['schemas'];
+export type User = Schemas['UserResponseDto'];
 export type Court = Schemas['CourtResponseDto'];
 export type Sport = Court['sport'];
 export type FreeSlot = Schemas['FreeSlotDto'];
 type CourtQuery = NonNullable<
   operations['CourtsController_list']['parameters']['query']
 >;
+
+export const register = (body: Schemas['RegisterDto']) =>
+  api<User>('POST', '/auth/register', { body });
+
+export const getMe = () => api<User>('GET', '/users/me');
 
 export const listCourts = (query: CourtQuery) =>
   api<Schemas['CourtListDto']>('GET', '/courts', { query });
