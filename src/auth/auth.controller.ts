@@ -1,19 +1,31 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Cookies,
+  HttpCode,
+  Post,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiNoContentResponse,
-  ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator.js';
 import { UserResponseDto } from '../users/dto/user-response.dto.js';
 import { AuthService } from './auth.service.js';
 import { ClientIpThrottlerGuard } from './client-ip-throttler.guard.js';
 import { LoginDto } from './dto/login.dto.js';
-import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
-import { TokenPairDto } from './dto/token-pair.dto.js';
+import {
+  clearTokenCookies,
+  REFRESH_TOKEN_COOKIE,
+  setTokenCookies,
+} from './token-cookies.js';
 
+/** Both tokens travel in httpOnly cookies, never in a response body. */
 @ApiTags('auth')
 @Public()
 @Controller('auth')
@@ -28,24 +40,36 @@ export class AuthController {
   }
 
   @Post('login')
-  @HttpCode(200)
+  @HttpCode(204)
   @UseGuards(ClientIpThrottlerGuard)
-  @ApiOkResponse({ type: TokenPairDto })
-  login(@Body() dto: LoginDto): Promise<TokenPairDto> {
-    return this.auth.login(dto);
+  @ApiNoContentResponse({ description: 'Sets the cookies of the login' })
+  async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    setTokenCookies(res, await this.auth.login(dto));
   }
 
   @Post('refresh')
-  @HttpCode(200)
-  @ApiOkResponse({ type: TokenPairDto })
-  refresh(@Body() dto: RefreshTokenDto): Promise<TokenPairDto> {
-    return this.auth.refresh(dto.refreshToken);
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Replaces both cookies' })
+  async refresh(
+    @Cookies(REFRESH_TOKEN_COOKIE) token: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    // A failed refresh leaves the cookies alone. Its answer may arrive late and
+    // would delete the cookies of a login that was made meanwhile.
+    setTokenCookies(res, await this.auth.refresh(token ?? ''));
   }
 
   @Post('logout')
   @HttpCode(204)
-  @ApiNoContentResponse()
-  logout(@Body() dto: RefreshTokenDto): Promise<void> {
-    return this.auth.logout(dto.refreshToken);
+  @ApiNoContentResponse({ description: 'Removes both cookies' })
+  async logout(
+    @Cookies(REFRESH_TOKEN_COOKIE) token: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(token ?? '');
+    clearTokenCookies(res);
   }
 }

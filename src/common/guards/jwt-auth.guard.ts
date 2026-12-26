@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -13,6 +14,24 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 export interface AccessTokenPayload {
   sub: string;
   role: Role;
+}
+
+export const ACCESS_TOKEN_COOKIE = 'access_token';
+
+/**
+ * The web app sends the token in a cookie. Scripts and tests may send it as
+ * "Authorization: Bearer <token>" instead, and then the cookie is ignored.
+ */
+function readAccessToken(headers: IncomingHttpHeaders): string | undefined {
+  if (headers.authorization !== undefined) {
+    const [scheme, token] = headers.authorization.split(' ');
+    return scheme === 'Bearer' ? token : undefined;
+  }
+  const prefix = `${ACCESS_TOKEN_COOKIE}=`;
+  return headers.cookie
+    ?.split('; ')
+    .find((cookie) => cookie.startsWith(prefix))
+    ?.slice(prefix.length);
 }
 
 /** Global guard: every route needs a valid access token unless it is @Public(). */
@@ -33,8 +52,8 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const [scheme, token] = request.headers.authorization?.split(' ') ?? [];
-    if (scheme !== 'Bearer' || !token) {
+    const token = readAccessToken(request.headers);
+    if (!token) {
       throw new UnauthorizedException();
     }
 

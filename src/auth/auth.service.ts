@@ -9,10 +9,8 @@ import { User } from '../users/user.entity.js';
 import { UsersService } from '../users/users.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
-import type { TokenPairDto } from './dto/token-pair.dto.js';
 import { RefreshToken } from './refresh-token.entity.js';
-
-const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+import { REFRESH_TOKEN_TTL_SECONDS, type TokenPair } from './token-cookies.js';
 
 @Injectable()
 export class AuthService {
@@ -34,7 +32,7 @@ export class AuthService {
     });
   }
 
-  async login(dto: LoginDto): Promise<TokenPairDto> {
+  async login(dto: LoginDto): Promise<TokenPair> {
     const user = await this.users.findByEmail(dto.email);
     const passwordHash = user?.passwordHash ?? (await this.dummyHash);
     const passwordMatches = await verify(passwordHash, dto.password);
@@ -49,7 +47,7 @@ export class AuthService {
   }
 
   /** Swaps a refresh token for a new pair. Each token works once. */
-  async refresh(refreshToken: string): Promise<TokenPairDto> {
+  async refresh(refreshToken: string): Promise<TokenPair> {
     const tokens = await this.withLockedToken(
       refreshToken,
       async (manager, stored, user) => {
@@ -120,13 +118,13 @@ export class AuthService {
     manager: EntityManager,
     user: User,
     familyId: string,
-  ): Promise<TokenPairDto> {
+  ): Promise<TokenPair> {
     const refreshToken = randomBytes(32).toString('base64url');
     await manager.insert(RefreshToken, {
       userId: user.id,
       familyId,
       tokenHash: this.hashToken(refreshToken),
-      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000),
     });
 
     const payload: AccessTokenPayload = { sub: user.id, role: user.role };

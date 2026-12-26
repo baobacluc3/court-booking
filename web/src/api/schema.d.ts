@@ -322,15 +322,6 @@ export interface components {
             /** @example mat-khau-cua-an */
             password: string;
         };
-        TokenPairDto: {
-            /** @description JWT, valid for 15 minutes */
-            accessToken: string;
-            /** @description Valid for 7 days, can be used once */
-            refreshToken: string;
-        };
-        RefreshTokenDto: {
-            refreshToken: string;
-        };
         UpdateRoleDto: {
             /** @enum {string} */
             role: "USER" | "OWNER" | "ADMIN";
@@ -548,13 +539,12 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            /** @description Sets the cookies of the login */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TokenPairDto"];
-                };
+                content?: never;
             };
         };
     };
@@ -565,19 +555,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            200: {
+            /** @description Replaces both cookies */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["TokenPairDto"];
-                };
+                content?: never;
             };
         };
     };
@@ -588,12 +573,9 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
+            /** @description Removes both cookies */
             204: {
                 headers: {
                     [name: string]: unknown;

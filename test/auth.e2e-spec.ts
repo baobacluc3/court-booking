@@ -3,8 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
-import type { TokenPairDto } from '../src/auth/dto/token-pair.dto.js';
 import { RefreshToken } from '../src/auth/refresh-token.entity.js';
+import type { TokenPair } from '../src/auth/token-cookies.js';
 import { User } from '../src/users/user.entity.js';
 import { createTestApp } from './utils/create-test-app.js';
 
@@ -13,6 +13,20 @@ const AN = {
   password: 'mat-khau-cua-an',
   fullName: 'Nguyễn Văn An',
 };
+
+/** The tokens in the cookies that an answer sets. */
+function tokensOf(res: request.Response): TokenPair {
+  const cookies = res.get('Set-Cookie') ?? [];
+  const valueOf = (name: string) =>
+    cookies
+      .find((cookie) => cookie.startsWith(`${name}=`))!
+      .slice(name.length + 1)
+      .split(';')[0];
+  return {
+    accessToken: valueOf('access_token'),
+    refreshToken: valueOf('refresh_token'),
+  };
+}
 
 describe('Auth', () => {
   let app: INestApplication<App>;
@@ -32,15 +46,21 @@ describe('Auth', () => {
   const post = (path: string, body: object) =>
     request(app.getHttpServer()).post(`/api/v1/auth/${path}`).send(body);
   const register = (body: object = AN) => post('register', body);
-  const refresh = (refreshToken: string) => post('refresh', { refreshToken });
+  const postWithToken = (path: string, refreshToken: string) =>
+    request(app.getHttpServer())
+      .post(`/api/v1/auth/${path}`)
+      .set('Cookie', `refresh_token=${refreshToken}`);
+  const refresh = (refreshToken: string) =>
+    postWithToken('refresh', refreshToken);
+  const logout = (refreshToken: string) =>
+    postWithToken('logout', refreshToken);
   const me = (authorization?: string) => {
     const req = request(app.getHttpServer()).get('/api/v1/users/me');
     return authorization ? req.set('Authorization', authorization) : req;
   };
-  const login = async (): Promise<TokenPairDto> => {
+  const login = async (): Promise<TokenPair> => {
     const { email, password } = AN;
-    const res = await post('login', { email, password }).expect(200);
-    return res.body as TokenPairDto;
+    return tokensOf(await post('login', { email, password }).expect(204));
   };
 
   describe('POST /auth/register', () => {
@@ -211,18 +231,16 @@ describe('Auth', () => {
 
     it('returns a new pair that works', async () => {
       const first = await login();
-      const second = (await refresh(first.refreshToken).expect(200))
-        .body as TokenPairDto;
+      const second = tokensOf(await refresh(first.refreshToken).expect(204));
 
       expect(second.refreshToken).not.toBe(first.refreshToken);
       await me(`Bearer ${second.accessToken}`).expect(200);
-      await refresh(second.refreshToken).expect(200);
+      await refresh(second.refreshToken).expect(204);
     });
 
     it('ends the whole family when an old token is used again', async () => {
       const first = await login();
-      const second = (await refresh(first.refreshToken).expect(200))
-        .body as TokenPairDto;
+      const second = tokensOf(await refresh(first.refreshToken).expect(204));
 
       const reused = await refresh(first.refreshToken).expect(401);
       expect(reused.body.code).toBe('INVALID_REFRESH_TOKEN');
@@ -232,10 +250,10 @@ describe('Auth', () => {
     it('does not end other logins of the same user', async () => {
       const phone = await login();
       const laptop = await login();
-      await refresh(phone.refreshToken).expect(200);
+      await refresh(phone.refreshToken).expect(204);
       await refresh(phone.refreshToken).expect(401);
 
-      await refresh(laptop.refreshToken).expect(200);
+      await refresh(laptop.refreshToken).expect(204);
     });
 
     it('answers 401 for an expired or unknown token', async () => {
@@ -244,6 +262,8 @@ describe('Auth', () => {
 
       await refresh(refreshToken).expect(401);
       await refresh('unknown').expect(401);
+      const res = await post('refresh', {}).expect(401); // no cookie at all
+      expect(res.body.code).toBe('INVALID_REFRESH_TOKEN');
     });
 
     it('lets one request win when a token is used 5 times at once', async () => {
@@ -253,15 +273,14 @@ describe('Auth', () => {
       );
 
       const statuses = responses.map((res) => res.status).sort((a, b) => a - b);
-      expect(statuses).toEqual([200, 401, 401, 401, 401]);
+      expect(statuses).toEqual([204, 401, 401, 401, 401]);
       expect(await activeTokens()).toBe(0);
     });
 
     it('leaves no live token when reuse and rotation happen at once', async () => {
       for (let i = 0; i < 8; i++) {
         const first = await login();
-        const second = (await refresh(first.refreshToken).expect(200))
-          .body as TokenPairDto;
+        const second = tokensOf(await refresh(first.refreshToken).expect(204));
 
         await Promise.all([
           refresh(second.refreshToken),
@@ -284,10 +303,84 @@ describe('Auth', () => {
       await register().expect(201);
       const { refreshToken } = await login();
 
-      await post('logout', { refreshToken }).expect(204);
+      await logout(refreshToken).expect(204);
       await refresh(refreshToken).expect(401);
-      await post('logout', { refreshToken }).expect(204);
-      await post('logout', { refreshToken: 'unknown' }).expect(204);
+      await logout(refreshToken).expect(204);
+      await logout('unknown').expect(204);
+      await post('logout', {}).expect(204); // no cookie at all
+    });
+  });
+
+  describe('cookies', () => {
+    beforeEach(async () => {
+      await register().expect(201);
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { email, password } = AN;
+
+    it('hides the tokens from scripts and from other sites', async () => {
+      const res = await post('login', { email, password }).expect(204);
+
+      expect(res.text).toBe('');
+      const [access, refreshCookie] = res.get('Set-Cookie')!;
+      expect(access).toMatch(
+        /^access_token=[^;]+; Max-Age=900; Path=\/api\/v1; Expires=[^;]+; HttpOnly; SameSite=Strict$/,
+      );
+      expect(refreshCookie).toMatch(
+        /^refresh_token=[^;]+; Max-Age=604800; Path=\/api\/v1\/auth; Expires=[^;]+; HttpOnly; SameSite=Strict$/,
+      );
+    });
+
+    it('sends them over HTTPS only in production', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      const res = await post('login', { email, password }).expect(204);
+
+      for (const cookie of res.get('Set-Cookie')!) {
+        expect(cookie).toContain('; Secure');
+      }
+    });
+
+    it('keeps a browser logged in until it logs out', async () => {
+      const browser = request.agent(app.getHttpServer());
+      const openMe = () => browser.get('/api/v1/users/me');
+
+      await browser.post('/api/v1/auth/login').send({ email, password });
+      await openMe().expect(200);
+      await browser.post('/api/v1/auth/refresh').expect(204);
+      await openMe().expect(200);
+      await browser.post('/api/v1/auth/logout').expect(204);
+      await openMe().expect(401);
+    });
+
+    it('ignores the cookie when there is an Authorization header', async () => {
+      const { accessToken } = await login();
+      const cookie = `other=1; access_token=${accessToken}`;
+
+      await me().set('Cookie', cookie).expect(200);
+      await me('Bearer wrong').set('Cookie', cookie).expect(401);
+    });
+
+    it('refuses a POST that a page of another origin started', async () => {
+      const { refreshToken } = await login();
+
+      // Another port of the same host is the same site, so SameSite lets the
+      // cookie through. The check of the origin is what stops it.
+      const res = await logout(refreshToken)
+        .set('Sec-Fetch-Site', 'same-site')
+        .expect(403);
+      expect(res.body.code).toBe('FORBIDDEN');
+      expect(await activeTokens()).toBe(1);
+
+      await logout(refreshToken)
+        .set('Origin', 'https://evil.example')
+        .expect(403);
+      await logout(refreshToken)
+        .set('Sec-Fetch-Site', 'same-origin')
+        .expect(204);
+      expect(await activeTokens()).toBe(0);
     });
   });
 });

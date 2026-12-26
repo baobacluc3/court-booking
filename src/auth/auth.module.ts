@@ -11,6 +11,7 @@ import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { RefreshToken } from './refresh-token.entity.js';
+import { ACCESS_TOKEN_TTL_SECONDS } from './token-cookies.js';
 
 @Module({
   imports: [
@@ -20,7 +21,10 @@ import { RefreshToken } from './refresh-token.entity.js';
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
         secret: config.get('JWT_SECRET', { infer: true }),
-        signOptions: { algorithm: 'HS256', expiresIn: '15m' },
+        signOptions: {
+          algorithm: 'HS256',
+          expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+        },
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
