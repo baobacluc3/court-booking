@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo';
+
+@theme {
+  --font-sans: 'Archivo Variable', sans-serif;
+  --color-ground: #edf1f4;
+  --color-ink: #13293d;
+}

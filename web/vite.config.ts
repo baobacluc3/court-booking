@@ -1,0 +1,16 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: {
+    // The browser sees one origin, as in production, so CORS is not needed.
+    // Not the short form '/api': 'http://...': it also rewrites the Host header.
+    proxy: { '/api': { target: 'http://localhost:3000' } },
+  },
+  test: {
+    globals: true,
+    environment: 'happy-dom',
+  },
+});
