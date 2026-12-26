@@ -110,6 +110,7 @@ describe('Auth', () => {
 
     it.each([
       ['a bad email', { email: 'not-an-email' }],
+      ['half a character in the email', { email: '\ud800an@example.com' }],
       ['a short password', { password: '1234567' }],
       ['a long password', { password: 'x'.repeat(73) }],
       ['a blank name', { fullName: '   ' }],
