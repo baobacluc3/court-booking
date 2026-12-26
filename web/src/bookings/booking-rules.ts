@@ -14,6 +14,13 @@ export function canCancel({ status, startAt }: Booking, now: Date): boolean {
   );
 }
 
+/** 8:41, or null when the time is over. */
+export function timeLeft(until: Date, now: Date): string | null {
+  const seconds = Math.ceil((until.getTime() - now.getTime()) / 1000);
+  const twoDigits = String(seconds % 60).padStart(2, '0');
+  return seconds > 0 ? `${Math.floor(seconds / 60)}:${twoDigits}` : null;
+}
+
 /** Never colour alone: the name is always next to the mark. */
 export const STATUSES: Record<
   Booking['status'],

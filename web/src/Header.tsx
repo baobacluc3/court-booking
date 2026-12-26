@@ -1,11 +1,12 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation } from 'react-router';
 import { logout } from './api/session.ts';
 import { useMe } from './auth/use-me.ts';
+import { PENDING_BOOKINGS } from './bookings/use-bookings.ts';
 
 export function Header() {
   return (
-    <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-8 gap-y-1 py-2">
+    <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 sm:gap-x-8">
       <Link to="/" className="flex items-center gap-2 text-xl font-extrabold">
         <Ball />
         Đặt sân
@@ -44,19 +45,18 @@ function Account() {
   return (
     <>
       {/* On a narrow screen the links get their own line, under the rest. */}
-      <nav className="order-last w-full sm:order-none sm:mr-auto sm:w-auto">
-        <NavLink
-          to="/bookings"
-          className="inline-flex min-h-11 items-center font-semibold hover:underline aria-[current=page]:underline"
-        >
+      <nav className="order-last flex w-full gap-x-6 sm:order-none sm:w-auto">
+        {me.data.role !== 'USER' && <PendingLink />}
+        <NavLink to="/bookings" className={NAV_LINK}>
           Lượt đặt của tôi
         </NavLink>
       </nav>
-      <div className="flex items-center gap-4">
-        <span className="max-w-32 truncate">{me.data.fullName}</span>
+      {/* A long name is cut short. It must not push the button to a new line. */}
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+        <span className="max-w-60 truncate">{me.data.fullName}</span>
         <button
           type="button"
-          className="button-quiet px-4"
+          className="button-quiet shrink-0 px-4"
           disabled={leave.isPending}
           onClick={() => leave.mutate()}
         >
@@ -64,6 +64,30 @@ function Account() {
         </button>
       </div>
     </>
+  );
+}
+
+const NAV_LINK =
+  'inline-flex min-h-11 items-center gap-2 font-semibold hover:underline aria-[current=page]:underline';
+
+/** Only for owners. Asks every 15 seconds, also while they look at another tab. */
+function PendingLink() {
+  const pending = useQuery({
+    ...PENDING_BOOKINGS,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: true,
+  });
+  const count = pending.data?.meta.total ?? 0;
+
+  return (
+    <NavLink to="/manage" className={NAV_LINK}>
+      Chờ xác nhận
+      {count > 0 && (
+        <span className="min-w-6 border border-ink bg-ball px-1.5 text-center tabular-nums">
+          {count}
+        </span>
+      )}
+    </NavLink>
   );
 }
 

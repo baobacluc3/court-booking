@@ -7,6 +7,7 @@ export type Court = Schemas['CourtResponseDto'];
 export type Sport = Court['sport'];
 export type FreeSlot = Schemas['FreeSlotDto'];
 export type Booking = Schemas['BookingResponseDto'];
+export type BookingList = Schemas['BookingListDto'];
 export type NewBooking = Schemas['CreateBookingDto'];
 type CourtQuery = NonNullable<
   operations['CourtsController_list']['parameters']['query']
@@ -33,7 +34,7 @@ export const createBooking = (body: NewBooking) =>
 
 /** The bookings of the logged-in user, newest first. */
 export const listMyBookings = (page: number) =>
-  api<Schemas['BookingListDto']>('GET', '/bookings/me', {
+  api<BookingList>('GET', '/bookings/me', {
     query: { page, limit: 10 },
   });
 
@@ -42,3 +43,12 @@ export const getBooking = (id: string) =>
 
 export const cancelBooking = (id: string) =>
   api<Booking>('POST', `/bookings/${id}/cancel`);
+
+/** What waits on the courts of the owner, the next to expire first. */
+export const listPendingBookings = () =>
+  api<BookingList>('GET', '/bookings/pending', {
+    query: { limit: 100 },
+  });
+
+export const confirmBooking = (id: string) =>
+  api<Booking>('POST', `/bookings/${id}/confirm`);

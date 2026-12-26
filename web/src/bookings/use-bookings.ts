@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router';
 import {
   type Booking,
   cancelBooking,
+  confirmBooking,
   createBooking,
   listMyBookings,
+  listPendingBookings,
   type NewBooking,
 } from '../api/endpoints.ts';
 
@@ -57,6 +59,21 @@ export function useCancel({ id, courtId }: Booking) {
   return useMutation({
     mutationFn: () => cancelBooking(id),
     onSettled: (booking) => refresh(courtId, booking),
+  });
+}
+
+/** What waits for the owner. The header keeps it up to date, on every page. */
+export const PENDING_BOOKINGS = {
+  queryKey: ['bookings', 'pending'],
+  queryFn: listPendingBookings,
+};
+
+export function useConfirm() {
+  const refresh = useRefresh();
+
+  return useMutation({
+    mutationFn: ({ id }: Booking) => confirmBooking(id),
+    onSettled: (confirmed, _error, { courtId }) => refresh(courtId, confirmed),
   });
 }
 

@@ -16,7 +16,7 @@ import {
 import { NotFoundPage } from '../NotFoundPage.tsx';
 import { FormError } from '../ui/FormError.tsx';
 import { LoadError } from '../ui/LoadError.tsx';
-import { canCancel, STATUSES } from './booking-rules.ts';
+import { canCancel, STATUSES, timeLeft } from './booking-rules.ts';
 import { useCancel } from './use-bookings.ts';
 
 export function BookingPage() {
@@ -32,7 +32,6 @@ export function BookingPage() {
   if (booking.isPending) {
     return <p role="status">Đang tải lượt đặt…</p>;
   }
-  // When only an update failed, the page keeps what it has and tries again.
   if (!booking.data) {
     const error = booking.error!;
     const notMine =
@@ -43,7 +42,15 @@ export function BookingPage() {
       <LoadError error={error} onRetry={() => booking.refetch()} />
     );
   }
-  return <BookingDetails booking={booking.data} />;
+  return (
+    <>
+      {/* Only an update failed: what is below may be out of date. */}
+      {booking.isError && (
+        <LoadError error={booking.error} onRetry={() => booking.refetch()} />
+      )}
+      <BookingDetails booking={booking.data} />
+    </>
+  );
 }
 
 function BookingDetails({ booking }: { booking: Booking }) {
@@ -70,7 +77,8 @@ function BookingDetails({ booking }: { booking: Booking }) {
           {booking.courtAddress}, {booking.courtDistrict}
         </p>
         <p className="mt-1 text-lg">
-          Giá <strong>{money(booking.totalPrice)}</strong>
+          Giá <strong>{money(booking.totalPrice)}</strong>, người đặt{' '}
+          {booking.customerName}
         </p>
       </div>
       <div className="grid gap-5">
@@ -120,7 +128,7 @@ function Status({ booking }: { booking: Booking }) {
         </>
       )}
       {status === 'CONFIRMED' && (
-        <p className="mt-2">Chủ sân đã xác nhận, giờ này là của bạn.</p>
+        <p className="mt-2">Chủ sân đã nhận lượt đặt này.</p>
       )}
       {status === 'CANCELLED' && (
         <p className="mt-2">Giờ này đã mở lại cho người khác đặt.</p>
@@ -139,19 +147,17 @@ function Status({ booking }: { booking: Booking }) {
 
 /** At zero it does not say "expired": only the API knows, and it may take a minute. */
 function TimeLeft({ until }: { until: Date }) {
-  const now = useNow(1_000);
-  const seconds = Math.ceil((until.getTime() - now.getTime()) / 1000);
+  const left = timeLeft(until, useNow(1_000));
 
-  if (seconds <= 0) {
-    return <p className="mt-2 text-lg">Hết giờ giữ chỗ, đang cập nhật…</p>;
-  }
-  return (
+  return left ? (
     <p className="mt-2 text-lg">
-      Chỗ này được giữ cho bạn thêm{' '}
+      Chỗ này được giữ thêm{' '}
       <span role="timer" className="text-3xl font-extrabold tabular-nums">
-        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+        {left}
       </span>
     </p>
+  ) : (
+    <p className="mt-2 text-lg">Hết giờ giữ chỗ, đang cập nhật…</p>
   );
 }
 

@@ -4,13 +4,16 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { vietnamDate, vietnamTime } from '../src/lib/vietnam-time.ts';
+import { fullDate, vietnamDate, vietnamTime } from '../src/lib/vietnam-time.ts';
 import { fillLoginPage, loginOf } from './accounts.ts';
 
-/** A court page with a free hour chosen. The tests cancel what they book. */
+/** A free hour on a court of owner1. The tests cancel what they book. */
 async function findFreeHour(request: APIRequestContext) {
   const courts = await (await request.get('/api/v1/courts')).json();
-  const court = courts.data[0];
+  // The seed gives owner1 the courts with an odd number.
+  const court = courts.data.find(({ name }: { name: string }) =>
+    /[13579]$/.test(name),
+  );
   const date = vietnamDate(new Date(Date.now() + 5 * 86_400_000));
   const availability = await request.get(
     `/api/v1/courts/${court.id}/availability?date=${date}`,
@@ -21,6 +24,8 @@ async function findFreeHour(request: APIRequestContext) {
   );
   const start = vietnamTime(new Date(slot.startAt));
   return {
+    court: court.name as string,
+    day: fullDate(date),
     start,
     address: `/courts/${court.id}?date=${date}&start=${start}&minutes=60`,
   };
@@ -111,4 +116,31 @@ test.describe('when the connection breaks', () => {
     expect(sent).toBe(1);
     await cancel(page);
   });
+});
+
+test('the owner confirms, and the page of the customer shows it by itself', async ({
+  browser,
+}) => {
+  const customer = await browser.newPage({ storageState: loginOf('user1') });
+  const owner = await browser.newPage({ storageState: loginOf('owner1') });
+  const { address, court, day, start } = await findFreeHour(customer.request);
+  await customer.goto(address);
+  await bookButton(customer).click();
+  await expect(status(customer, 'Chờ xác nhận')).toBeVisible();
+
+  await owner.goto('/manage');
+  await owner
+    .getByRole('listitem')
+    .filter({ hasText: court })
+    .filter({ hasText: day })
+    .filter({ hasText: start })
+    .getByRole('button', { name: 'Xác nhận' })
+    .click();
+  await expect(owner.getByText(/^Đã xác nhận .* cho Khách 1/)).toBeVisible();
+
+  // Nobody touches this page. It asks the API every 5 seconds.
+  await expect(status(customer, 'Đã xác nhận')).toBeVisible({
+    timeout: 10_000,
+  });
+  await cancel(customer);
 });

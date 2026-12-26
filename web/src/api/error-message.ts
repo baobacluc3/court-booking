@@ -12,6 +12,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_BOOKING_WINDOW: 'Giờ này không còn đặt được. Hãy chọn giờ khác.',
   OUTSIDE_OPENING_HOURS: 'Giờ này ngoài giờ mở cửa. Hãy chọn giờ khác.',
   COURT_NOT_FOUND: 'Sân này không còn nhận đặt.',
+  BOOKING_NOT_PENDING: 'Lượt đặt này không còn chờ xác nhận.',
+  FORBIDDEN: 'Tài khoản này không được phép làm việc đó.',
   BOOKING_NOT_CANCELLABLE: 'Lượt đặt này không còn hủy được.',
   CANCELLATION_TOO_LATE:
     'Còn dưới 2 giờ là đến giờ chơi nên không hủy được nữa.',
