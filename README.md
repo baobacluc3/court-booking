@@ -4,7 +4,7 @@ REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL
 Trọng tâm kỹ thuật: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân, kể cả khi nhiều request đến cùng lúc.
 Booking chưa được xác nhận sau 10 phút sẽ tự hết hạn và trả lại chỗ.
 
-**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web mới có khung (phase W0), chưa đặt sân được. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
+**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web đã tìm được sân và đăng nhập được, chưa đặt sân được. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ## Demo
 
@@ -15,7 +15,7 @@ Tài khoản thử: `user1@example.com` (USER) và `owner1@example.com` (OWNER).
 
 Đặt thử một sân trên Swagger (`/docs`):
 
-1. `POST /auth/login` với tài khoản `user1@example.com`, chép `accessToken`, bấm **Authorize** rồi dán vào.
+1. `POST /auth/login` với tài khoản `user1@example.com`. Trình duyệt tự giữ cookie đăng nhập, không cần bấm **Authorize**.
 2. `GET /courts`, chép `id` của một sân.
 3. `GET /courts/{id}/availability` với `date` là ngày mai để xem giờ trống.
 4. `POST /bookings` với `courtId` và giờ trong khoảng trống, dài 1 đến 4 giờ. Giờ gửi lên là UTC: 10:00 ở Việt Nam là `03:00:00.000Z`. Ngày mẫu có sẵn trên Swagger đã qua, phải sửa lại.
@@ -94,6 +94,12 @@ npm run dev --prefix web
 
 Mở http://localhost:5173. Vite chuyển các request `/api` sang cổng 3000; đổi `PORT` thì sửa cả `web/vite.config.ts`.
 
+Muốn trang đăng nhập có nút vào thẳng bằng tài khoản demo thì tạo `web/.env` trước khi chạy hoặc build:
+
+```bash
+cp web/.env.example web/.env
+```
+
 Để xem như bản deploy, build web rồi mở http://localhost:3000, vì API phục vụ luôn `web/dist`:
 
 ```bash
@@ -134,6 +140,14 @@ npm run build --prefix web
 npm test --prefix web
 ```
 
+Test trên trình duyệt thật (Playwright) cần Google Chrome, API đang chạy ở cổng 3000 với dữ liệu mẫu, và web đã build. Test dùng database dev, không dùng database của e2e:
+
+```bash
+npm run e2e --prefix web
+```
+
+Đổi `SEED_DEMO_PASSWORD` thì đặt biến đó cho cả lệnh này. API chạy ở địa chỉ khác thì đặt `BASE_URL`.
+
 ## Biến môi trường
 
 Thiếu hoặc sai một biến thì app không khởi động. Khi `NODE_ENV=production`, hai khóa mẫu trong `.env.example` cũng bị từ chối.
@@ -150,6 +164,7 @@ Thiếu hoặc sai một biến thì app không khởi động. Khi `NODE_ENV=pr
 | `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD` | Chỉ dùng cho `npm run seed`, ít nhất 8 ký tự |
 | `TEST_DATABASE_URL` | Chỉ dùng cho e2e, tên database phải kết thúc bằng `_test` |
 | `TEST_REDIS_URL` | Chỉ dùng cho e2e, phải khác `REDIS_URL` (ví dụ `/1` thay vì `/0`) |
+| `VITE_DEMO_PASSWORD` | Không bắt buộc, chỉ dùng khi build web. Có thì trang đăng nhập hiện nút dùng thử. Giá trị nằm trong file JS nên ai cũng đọc được |
 
 ## Dữ liệu mẫu
 
@@ -182,13 +197,25 @@ npm run migration:revert
 | Method | Path | Kết quả |
 |---|---|---|
 | POST | `/api/v1/auth/register` | 201, thông tin user |
-| POST | `/api/v1/auth/login` | 200, `{ accessToken, refreshToken }` |
-| POST | `/api/v1/auth/refresh` | 200, cặp token mới; token cũ hết dùng được |
-| POST | `/api/v1/auth/logout` | 204 |
-| GET | `/api/v1/users/me` | 200, cần header `Authorization: Bearer <accessToken>` |
+| POST | `/api/v1/auth/login` | 204, đặt cookie `access_token` và `refresh_token` |
+| POST | `/api/v1/auth/refresh` | 204, đặt cặp cookie mới; refresh token cũ hết dùng được |
+| POST | `/api/v1/auth/logout` | 204, xóa hai cookie |
+| GET | `/api/v1/users/me` | 200, cần đăng nhập |
 
-Trên Swagger: gọi login, chép `accessToken`, bấm **Authorize** rồi dán vào.
+Hai token chỉ nằm trong cookie `httpOnly`, không có trong JSON. Trình duyệt và Swagger tự gửi cookie.
 Access token sống 15 phút, refresh token sống 7 ngày và chỉ dùng được một lần.
+
+Gọi bằng curl thì lưu cookie vào file:
+
+```bash
+curl -c cookies.txt --json '{"email":"user1@example.com","password":"demo-dev-password"}' http://localhost:3000/api/v1/auth/login
+```
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/v1/users/me
+```
+
+Script cũng có thể gửi access token qua header `Authorization: Bearer <token>`. POST, PATCH, DELETE từ một trang ở origin khác bị chặn 403.
 
 ## Sân
 

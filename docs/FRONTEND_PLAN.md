@@ -1,7 +1,7 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2.
 
 Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
@@ -49,10 +49,10 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 **Tự kiểm tra:** Vì sao `new Date().toISOString().slice(0, 10)` cho sai ngày vào sáng sớm ở Việt Nam?
 
 ### Phase W2: Đăng nhập
-- [ ] API: cookie, guard và chống CSRF như mục 4. Trong `test/auth.e2e-spec.ts` chỉ đổi cách lấy và gửi token, giữ nguyên các điều đang kiểm tra. Sửa DECISIONS.md và các bước Swagger trong README.
-- [ ] Web: đăng ký, đăng nhập, đăng xuất. Đăng nhập xong quay lại đúng sân, ngày và giờ đang chọn.
-- [ ] Nút điền sẵn tài khoản demo USER và OWNER. Mật khẩu lấy từ biến `VITE_DEMO_PASSWORD` lúc build, không có biến thì ẩn nút.
-- [ ] Playwright chạy với `AuthService` và PostgreSQL thật, trên database riêng vì e2e của API xóa schema mỗi lần chạy. Đăng nhập một lần rồi dùng lại phiên, vì login giới hạn 10 lần mỗi phút.
+- [x] API: cookie, guard và chống CSRF như mục 4. Trong `test/auth.e2e-spec.ts` chỉ đổi cách lấy và gửi token, giữ nguyên các điều đang kiểm tra. Sửa DECISIONS.md và các bước Swagger trong README.
+- [x] Web: đăng ký, đăng nhập, đăng xuất. Đăng nhập xong quay lại đúng sân, ngày và giờ đang chọn.
+- [x] Nút điền sẵn tài khoản demo USER và OWNER. Mật khẩu lấy từ biến `VITE_DEMO_PASSWORD` lúc build, không có biến thì ẩn nút.
+- [x] Playwright chạy với `AuthService` và PostgreSQL thật, trên database riêng vì e2e của API xóa schema mỗi lần chạy. Đăng nhập một lần rồi dùng lại phiên, vì login giới hạn 10 lần mỗi phút.
 
 **Xong khi** Playwright có: ba tab cùng hết hạn access token → cả ba vẫn đăng nhập; đăng xuất một tab → tab khác ra theo; POST từ origin khác → 403 và dữ liệu không đổi. F5 đúng lúc đang refresh thì đo và ghi kết quả vào DECISIONS.md.
 **Tự kiểm tra:** Có XSS thì cookie `httpOnly` chặn được gì và không chặn được gì? Đã có `SameSite=Strict`, vì sao vẫn kiểm tra CSRF?
@@ -97,19 +97,17 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 - Refresh thiếu cookie thì trả 401 `INVALID_REFRESH_TOKEN`. Refresh lỗi thì không xóa cookie, vì câu trả lời đến muộn sẽ xóa nhầm phiên vừa đăng nhập lại.
 - Backend thu hồi cả phiên khi một refresh token bị dùng hai lần. Vì vậy web dùng `navigator.locks` để mỗi lúc chỉ một tab được refresh, login hoặc logout. Không gọi refresh trong `useEffect`.
 
-### Đã thấy chạy
-Thử trên Edge và Chrome 159, token lưu trong bộ nhớ, viết lại theo luật của `auth.service.ts`.
-- Ba tab cùng refresh, mỗi lần refresh mất 50 ms: không có khóa thì mất phiên 20/20 lần, có khóa thì 0/20.
-- Trên một app NestJS 12.7.6 nhỏ viết riêng để thử: access token hết hạn khi ba tab cùng gọi API thì mất phiên 0/10 lần; đăng xuất một tab thì tab kia ra theo. Trang ở cổng khác gửi form đặt sân thì bị chặn; tắt kiểm tra CSRF thì đặt được.
+### Đã kiểm chứng ở phase W2
+Chạy web thật với `AuthService` và PostgreSQL thật, trên Chrome. Số liệu ở DECISIONS.md, mục "Web, phase W2".
+- Ba tab cùng hết hạn token: có khóa thì không mất phiên, bỏ khóa thì mất.
+- Đăng xuất một tab thì tab khác ra theo. Form ở origin khác bị chặn 403.
+- F5 đúng lúc đang refresh: mạng chậm đều thì không mất phiên. Chỉ mất khi riêng câu trả lời của refresh bị chậm. Chấp nhận, không thêm code.
+- Bấm Back sau khi đăng xuất: trang cũ hiện lại, đã sửa bằng cách tải lại trang.
 
 ### Chưa kiểm chứng
-Phép thử auth bị dừng trước khi có báo cáo, nên số liệu ở mục này và mục trên lấy thẳng từ log.
-1. **`AuthService` và PostgreSQL thật.** Chưa phép thử nào chạm tới database. Phase W2 phải chạy lại với backend thật.
-2. **Bản cuối của module đăng nhập phía web** (65 dòng). Mới qua type-check. Kết quả ở trên là của bản ngay trước khi chỉnh định dạng và tách vài hàm nhỏ. Module này cũng chưa ghép với TanStack Query.
-3. **Safari, Firefox, điện thoại.** Chưa chạy. Bảng hỗ trợ của MDN ghi `navigator.locks` có từ Safari 15.4 và Firefox 96.
-4. **Railway.** Chưa biết cookie `Secure` và các header `Origin`, `Sec-Fetch-Site` có tới app nguyên vẹn không. Mới thấy hai header này đi qua nguyên vẹn trên một trang công khai khác chạy trên Railway.
-5. **F5 đúng lúc đang refresh.** Lỗi đã biết, chưa rõ ngoài thực tế hay gặp đến đâu. Đo trên Edge: câu trả lời đến chậm 500 ms thì mất phiên 10/10 lần, 300 ms thì 1/10, từ 150 ms trở xuống thì 0/10. Có cách sửa khoảng 5 dòng, thử 0/10 lần mất phiên, đổi lại trang có thể phải chờ thêm tối đa 2 giây. Đo trên Railway rồi mới quyết có thêm hay không.
-6. **Bấm Back sau khi đăng xuất, và máy ngủ giữa lúc refresh.** Chưa thử.
+1. **Safari, Firefox, điện thoại.** Chưa chạy. Bảng hỗ trợ của MDN ghi `navigator.locks` có từ Safari 15.4 và Firefox 96.
+2. **Railway.** Chưa biết cookie `Secure` và các header `Origin`, `Sec-Fetch-Site` có tới app nguyên vẹn không. Mới thấy hai header này đi qua nguyên vẹn trên một trang công khai khác chạy trên Railway.
+3. **Máy ngủ giữa lúc refresh.** Chưa thử.
 
 ### Phương án khác
 Chỉ để refresh token trong cookie, access token giữ trong `sessionStorage`. Guard không phải sửa, và bản thử phần web đã chạy theo cách này với API giả lập. Không chọn vì mã độc trong trang đọc được access token ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) khuyên không lưu token ở đó), và mỗi tab phải tự refresh riêng.

@@ -59,9 +59,8 @@
 
 ### Cách gửi refresh token
 - **Vấn đề:** spec không nói refresh token đi qua đâu.
-- **Chọn:** JSON body, cả lúc trả về lẫn lúc gửi lên.
-- **Loại:** cookie httpOnly.
-- **Lý do:** API không có frontend, thử được ngay trên Swagger. Nếu sau này có web thì cookie httpOnly an toàn hơn trước XSS, nhưng phải xử lý thêm CSRF.
+- **Chọn lúc đầu:** JSON body, vì API chưa có web và thử được ngay trên Swagger.
+- **Đã đổi ở phase W2:** cookie `httpOnly`, xem mục "Web, phase W2". Có web thì cookie an toàn hơn trước XSS.
 
 ### Đăng ký trả thông tin user, không trả token
 - **Loại:** đăng nhập luôn sau khi đăng ký.
@@ -425,3 +424,51 @@
 
 ### Gọi API lỗi thì thử lại khi nào
 - **Chọn:** lỗi 4xx không thử lại, lỗi mạng và 5xx thử lại 2 lần, chỉ với request đọc. `networkMode: 'always'`: mất mạng thì báo lỗi ngay. Mặc định của TanStack Query là giữ request rồi tự gửi khi có mạng, tức là một lệnh đặt sân có thể được gửi đi rất lâu sau khi bấm.
+
+## Web, phase W2: Đăng nhập
+
+### Cả hai token nằm trong cookie `httpOnly`
+- **Vấn đề:** token để ở `localStorage` hay `sessionStorage` thì mã độc chạy được trong trang (XSS) đọc và gửi nó đi nơi khác.
+- **Chọn:** login và refresh trả 204 kèm hai cookie `httpOnly`, `SameSite=Strict`, thêm `Secure` ở production. Cookie `refresh_token` chỉ gửi tới `/api/v1/auth`, vì các endpoint khác không cần nó.
+- **Loại:** chỉ để refresh token trong cookie, access token trả qua JSON và giữ trong bộ nhớ của tab. Guard không phải sửa, nhưng mã độc đọc được access token và mỗi tab phải tự refresh.
+- **Giới hạn:** `httpOnly` chỉ chặn việc lấy token mang đi. Có XSS thì mã độc vẫn gọi được API ngay trong trang đó.
+- `JwtAuthGuard` nhận cả header `Authorization: Bearer`, cho script và cho các test e2e có sẵn. Có header thì bỏ qua cookie.
+
+### Kiểm tra CSRF dù đã có `SameSite=Strict`
+- **Vấn đề:** `SameSite` tính theo *site*, không theo *origin*. Trang ở cổng khác hoặc subdomain khác vẫn là cùng site, nên form ở đó gửi kèm được cookie.
+- **Chọn:** `app.enableCsrfProtection()` của NestJS: POST, PATCH, DELETE có `Sec-Fetch-Site` hoặc `Origin` cho thấy đến từ origin khác thì trả 403. Request không đến từ trình duyệt (curl, webhook thanh toán) không có hai header này nên vẫn qua.
+- **Loại:** CSRF token: phải phát, lưu và gửi kèm ở mọi form.
+- **Đã thử:** bỏ dòng này thì form ở `localhost:4999` đặt được sân bằng phiên của khách (201), và test báo lỗi.
+- Hàm này có từ NestJS 12.1.0, nên `package.json` yêu cầu từ bản đó.
+
+### Mỗi lúc chỉ một tab được refresh
+- **Vấn đề:** refresh token chỉ dùng được một lần, dùng lại thì server thu hồi cả phiên. Các tab dùng chung cookie, nên hai tab cùng refresh là tự đăng xuất.
+- **Chọn:** `web/src/api/session.ts` bọc login, logout và refresh trong `navigator.locks`, khóa chung cho mọi tab. Tab chờ khóa xong thấy phiên đã được làm mới thì không refresh nữa.
+- **Loại:** cho server bỏ qua việc dùng lại trong vài giây đầu: kẻ trộm token cũng được hưởng vài giây đó.
+- **Đã đo:** ba tab cùng hết hạn token, chạy với `AuthService` và PostgreSQL thật: không khóa thì mất phiên 8/12 lần, có khóa thì 0/12.
+- **Bẫy:** tab khác thấy thay đổi trong `localStorage` chậm hơn việc nhận khóa, nên đôi khi có thêm một lần refresh. Lần đó đã mang cookie mới nên vẫn hợp lệ.
+- Khóa này chỉ có trên HTTPS và localhost. Không có thì web vẫn chạy, chỉ là không có khóa.
+
+### `localStorage` chỉ ghi "đang đăng nhập"
+- **Vấn đề:** JavaScript không đọc được cookie `httpOnly`, nên web không biết có đang đăng nhập không.
+- **Chọn:** ghi thời điểm login hoặc refresh gần nhất. Khách chưa đăng nhập thì không phải gọi API để nhận 401. Tab khác thấy giá trị này xuất hiện hay biến mất thì tải lại trang, nên đăng xuất một tab là mọi tab ra theo.
+- **Đăng xuất là tải lại cả trang**, để không còn dữ liệu của người cũ trong bộ nhớ. Bấm Back sau đó cũng tải lại: đã thử bỏ đoạn này thì Chrome hiện lại trang cũ kèm tên người vừa đăng xuất.
+
+### Refresh lỗi thì không xóa cookie
+- **Lý do:** câu trả lời lỗi có thể đến muộn, sau khi người dùng đã đăng nhập lại, và sẽ xóa nhầm cookie mới.
+
+### F5 đúng lúc đang refresh
+- **Vấn đề:** trang mới có thể gửi lại refresh token cũ trước khi câu trả lời của lần đầu về tới nơi, và bị đăng xuất.
+- **Đã đo** với backend thật, mỗi trường hợp 10 lần, F5 đúng lúc xấu nhất: mạng chậm đều (mỗi request thêm 50, 150 hoặc 300 ms) thì mất phiên 0/10. Chỉ riêng câu trả lời của refresh chậm thêm 50 ms: 0/10; thêm 100 hoặc 300 ms: 10/10.
+- **Hiểu:** trang mới phải tải HTML, JS rồi hỏi `/users/me` mới refresh, tức là ba lượt mạng, trong khi câu trả lời cũ chỉ còn chưa tới một lượt.
+- **Chọn:** chấp nhận. Chỉ xảy ra khi riêng việc refresh bị nghẽn và người dùng F5 đúng lúc đó; hậu quả là đăng nhập lại.
+- **Loại:** đánh dấu "đang refresh" rồi bắt trang mới chờ: thêm code khó giải thích, và trang có thể phải chờ 2 giây.
+
+### Playwright chạy với backend thật
+- **Chọn:** Vitest với API giả cho từng trang, Playwright cho những gì chỉ có ở trình duyệt thật: cookie, nhiều tab, origin. Dùng Chrome có sẵn trên máy và trên GitHub Actions nên không phải tải trình duyệt.
+- Login giới hạn 10 lần mỗi phút, nên một bước chuẩn bị đăng nhập từng tài khoản một lần rồi lưu phiên lại cho các test sau.
+- Trình duyệt trong test đặt múi giờ New York, để lộ ra chỗ nào quên dùng giờ Việt Nam.
+
+### Nút dùng thử trên trang đăng nhập
+- **Chọn:** build với `VITE_DEMO_PASSWORD` thì có nút vào thẳng bằng tài khoản mẫu, không có biến thì ẩn.
+- **Lý do:** người xem demo không phải tìm mật khẩu trong README. Biến này nằm trong file JS công khai, nên chỉ dùng cho USER và OWNER, không bao giờ cho ADMIN.
