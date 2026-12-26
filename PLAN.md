@@ -9,7 +9,9 @@ File này là spec. Claude Code đọc file này trước mỗi phase và build 
 - Trọng tâm kỹ thuật: **không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân**, kể cả khi nhiều request đến cùng lúc.
 - Chủ repo phải giải thích được mọi dòng code khi phỏng vấn. Code đơn giản, dễ đọc được ưu tiên hơn code "xịn".
 
-**Không làm:** frontend, microservices, Kafka, Kubernetes, CQRS, GraphQL, thanh toán bằng tiền thật.
+**Không làm:** microservices, Kafka, Kubernetes, CQRS, GraphQL, thanh toán bằng tiền thật.
+
+Web đặt sân nằm trong `web/` và có kế hoạch riêng: [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ## 2. Quy tắc làm việc cho Claude Code
 
@@ -35,10 +37,12 @@ File này là spec. Claude Code đọc file này trước mỗi phase và build 
 | Validate | `class-validator`, `class-transformer`; env cũng validate bằng class-validator |
 | Auth | `@nestjs/jwt`, `argon2`, guard tự viết (không dùng Passport) |
 | Queue, cache | Redis, `@nestjs/bullmq`, `bullmq` (từ phase 4) |
-| Khác | `@nestjs/config`, `@nestjs/swagger`, `@nestjs/throttler`, `@nestjs/terminus`, `nestjs-pino`, `helmet` |
+| Khác | `@nestjs/config`, `@nestjs/swagger`, `@nestjs/throttler`, `@nestjs/terminus`, `nestjs-pino`, `helmet`, `@nestjs/serve-static` (phục vụ web đã build) |
 | Test | Vitest và Supertest (mặc định của NestJS 12, không dùng Jest) |
+| Web | React 19, React Router 8, TanStack Query 5, Tailwind CSS 4, Vite 8, TypeScript 6, font Archivo |
+| Test web | Vitest, Testing Library, happy-dom, oxlint; Playwright từ phase W2 |
 
-**Lưu ý với ESM:**
+**Lưu ý với ESM (phần API, không áp cho `web/`):**
 - Import tương đối phải có đuôi `.js`. Mock dùng `vi.fn()`.
 - Quan hệ hai chiều giữa entity dùng kiểu `Relation<T>` của TypeORM để tránh lỗi circular import.
 - DTO và class được inject phải import thường, không dùng `import type`, nếu không validation và DI sẽ mất metadata.
@@ -53,6 +57,7 @@ src/
   health/
   auth/  users/  courts/  bookings/  payments/
 test/            # e2e
+web/             # web React, package riêng
 docs/            # DECISIONS.md, erd.md (Mermaid)
 ```
 
@@ -134,6 +139,7 @@ Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`
 | GET | /bookings/:id | Người đặt, chủ sân, ADMIN | 3 |
 | POST | /bookings/:id/cancel | Người đặt | 3 |
 | GET | /courts/:id/bookings | Chủ sân, ADMIN | 3 |
+| GET | /bookings/pending | OWNER, ADMIN | W4 |
 | POST | /bookings/:id/payments | Người đặt | 5 |
 | POST | /payments/webhook | Public, kiểm tra chữ ký | 5 |
 
@@ -145,6 +151,8 @@ Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`
 ## 8. Các phase
 
 **Bản tối thiểu để nộp CV:** phase 0, 1, 2, 3, 7. Phase 4, 5, 6 là điểm cộng, chọn 1-2. Phase 5 cần phase 4.
+
+Các phase của web, W0 đến W5, nằm ở [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ### Phase 0: Khởi tạo
 - [ ] Trong thư mục đang chứa file này, chạy:
