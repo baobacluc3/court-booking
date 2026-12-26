@@ -3,6 +3,52 @@
 
 @theme {
   --font-sans: 'Archivo Variable', sans-serif;
+
   --color-ground: #edf1f4;
   --color-ink: #13293d;
+  --color-muted: #4a5c6b;
+  --color-line: #7d8f9d;
+  --color-danger: #a3271c;
+  /* A tennis ball: whatever the visitor has chosen. */
+  --color-ball: #dceb3c;
+
+  /* The playing surface of each sport. Text on them is always white. */
+  --color-football: #2f7a3b;
+  --color-badminton: #0c6f6a;
+  --color-tennis: #1f5fa8;
+  --color-pickleball: #6a4bb0;
+}
+
+@layer base {
+  html {
+    /* The browser must not scroll a focused field under the bar at the bottom. */
+    scroll-padding-bottom: 9rem;
+  }
+  h1 {
+    @apply text-3xl leading-tight font-extrabold text-balance sm:text-4xl;
+  }
+  h2 {
+    @apply text-xl leading-snug font-bold;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@utility button {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-sm bg-ink px-5 py-2 font-semibold text-white hover:bg-ink/85 disabled:cursor-default disabled:bg-muted;
+}
+
+@utility button-quiet {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-sm border border-ink bg-white px-5 py-2 font-semibold hover:bg-ground disabled:cursor-default disabled:text-muted;
+}
+
+@utility field {
+  @apply min-h-11 w-full rounded-sm border border-line bg-white px-3 py-2;
+}
+
+/* Hours that somebody else has booked. */
+@utility hatch {
+  background: repeating-linear-gradient(135deg, #c9d2d9 0 4px, #a9b6c0 4px 7px);
 }

@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "lint": "oxlint --type-aware src/",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:types": "npx --yes -p openapi-typescript@7.13.0 -p typescript@5.9.3 openapi-typescript http://localhost:3000/docs-json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.0",

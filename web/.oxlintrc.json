@@ -5,6 +5,7 @@
   "env": { "browser": true },
   "rules": {
     "react/rules-of-hooks": "error",
-    "typescript/no-explicit-any": "error"
+    "typescript/no-explicit-any": "error",
+    "jsx-a11y/prefer-tag-over-role": "off"
   }
 }
