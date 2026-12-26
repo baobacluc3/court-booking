@@ -340,8 +340,8 @@
 - **Loại:** `migrationsRun: true` hoặc chạy migration trong `CMD`.
 - **Lý do:** migration lỗi thì deploy dừng và bản cũ vẫn chạy.
 
-### Dockerfile ba stage
-- **Chọn:** stage build có dev dependencies, stage `deps` chỉ có production dependencies, stage cuối chép kết quả của hai stage kia và chạy bằng user `node`.
+### Dockerfile nhiều stage
+- **Chọn:** stage build có dev dependencies, stage `deps` chỉ có production dependencies, stage `web` build React (thêm ở phase W0), stage cuối chép kết quả của ba stage kia và chạy bằng user `node`.
 - **Lý do:** image cuối không có source TypeScript và công cụ build. File thuộc về root nên app bị chiếm quyền cũng không sửa được code.
 - **`CMD` gọi thẳng `node`:** để tiến trình node trực tiếp nhận SIGTERM và chạy phần đóng worker, queue của phase 4.
 - **`node:26-slim` thay vì alpine:** Debian dùng glibc, là môi trường phổ biến nhất của các gói có mã native như `argon2`. Đổi lại image lớn hơn.
@@ -360,3 +360,35 @@
 ### CI chạy thử image
 - **Chọn:** job `docker` build image, chạy migration và seed hai lần, khởi động app, gọi `/health`, đăng nhập, rồi gửi SIGTERM.
 - **Lý do:** e2e chạy từ source nên không phát hiện được image thiếu file hoặc thiếu dependency.
+
+## Web, phase W0: Bộ khung
+
+### API phục vụ luôn web, cùng origin
+- **Vấn đề:** web và API ở hai địa chỉ thì phải mở CORS, và cookie `SameSite=Strict` của phase W2 không gửi được giữa hai site.
+- **Chọn:** build React ra file tĩnh trong `web/dist`, `ServeStaticModule` phục vụ ngay trong process NestJS.
+- **Loại:** Next.js: thêm một server phải chạy, và login gọi từ server đó dùng chung một IP nên dính rate limit. Host tĩnh riêng: lại thành hai origin.
+- **Đổi lại:** sửa một chữ trên web cũng phải build và deploy lại cả API.
+
+### `exclude` trong `ServeStaticModule`
+- **Vấn đề:** F5 ở `/courts/1` thì server phải trả `index.html`, vì trang đó chỉ có trong React Router. Nhưng gọi nhầm đường dẫn API thì phải là 404, không phải trang HTML với mã 200.
+- **Chọn:** mọi GET không có controller nào nhận thì trả `index.html`, trừ `/api/...` và `/assets/...`.
+- **Đã thử:** bỏ `exclude` thì `/api/v1/nope` trả 200 kèm trang web.
+- **Bẫy:** viết mẫu kiểu Express 4 (`/api/*`) thì app vẫn khởi động, tới khi mở trang con mới lỗi 500.
+
+### Kiểm tra trên image Docker, không phải trong e2e
+- **Vấn đề:** `Test.createTestingModule()` không nạp phần phục vụ file tĩnh, nên e2e vẫn xanh khi `exclude` sai.
+- **Chọn:** job `docker` của CI mở `/courts/1`, tải file JS mà trang đó trỏ tới, rồi gọi `/api/v1/nope`.
+- **Đã thử:** bỏ `exclude`, để trống `web/dist`, xóa thư mục `assets`: cả ba đều làm bước này báo lỗi.
+
+### `web/` là package riêng
+- **Chọn:** `package.json` và lockfile riêng.
+- **Loại:** npm workspaces: `npm ci --omit=dev` ở gốc sẽ cài cả React vào image của API.
+- **Đổi lại:** phải chạy `npm ci` hai lần, và Vitest, TypeScript ở gốc phải được giới hạn để không đọc `web/`.
+
+### Vite chuyển `/api` sang cổng 3000 khi dev
+- **Chọn:** `proxy: { '/api': { target: '...' } }`, để trình duyệt chỉ thấy một origin như khi deploy.
+- **Loại:** dạng ngắn `'/api': '...'`: nó đổi header `Host`, và kiểm tra CSRF của phase W2 sẽ chặn request khi mở web bằng IP trong mạng LAN.
+
+### Không cache dài hạn file tĩnh
+- **Chọn:** giữ mặc định `max-age=0` kèm ETag: trình duyệt hỏi lại mỗi lần và thường nhận 304.
+- **Loại:** cache một năm cho `/assets` (tên file có mã băm nên an toàn). Bớt được vài request, đổi lại thêm cấu hình; đặt nhầm cho cả `index.html` thì người dùng kẹt ở bản cũ.

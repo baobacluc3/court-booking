@@ -1,10 +1,10 @@
 # Court Booking API
 
-REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL và Redis.
+REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL và Redis. Kèm web React trong `web/`.
 Trọng tâm kỹ thuật: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân, kể cả khi nhiều request đến cùng lúc.
 Booking chưa được xác nhận sau 10 phút sẽ tự hết hạn và trả lại chỗ.
 
-**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Lộ trình ở [PLAN.md](PLAN.md).
+**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web mới có khung (phase W0), chưa đặt sân được. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ## Demo
 
@@ -80,6 +80,26 @@ npm run start:dev
 
 Nếu cổng 5432 (PostgreSQL) hoặc 6379 (Redis) đã bị chương trình khác trên máy chiếm, hãy tắt nó hoặc đổi cổng trong `docker-compose.yml` và `.env`.
 
+### Web
+
+Web là package riêng trong `web/`. Mở terminal thứ hai, để API vẫn chạy:
+
+```bash
+npm ci --prefix web
+```
+
+```bash
+npm run dev --prefix web
+```
+
+Mở http://localhost:5173. Vite chuyển các request `/api` sang cổng 3000; đổi `PORT` thì sửa cả `web/vite.config.ts`.
+
+Để xem như bản deploy, build web rồi mở http://localhost:3000, vì API phục vụ luôn `web/dist`:
+
+```bash
+npm run build --prefix web
+```
+
 ## Kiểm tra
 
 ```bash
@@ -99,6 +119,20 @@ npm run test:e2e
 ```
 
 Test e2e cần PostgreSQL và Redis đang chạy, dùng database riêng (`TEST_DATABASE_URL`, `TEST_REDIS_URL`). Database PostgreSQL này bị xóa và dựng lại bằng migration mỗi lần chạy.
+
+Các lệnh trên chỉ kiểm tra API. Web có bộ lệnh riêng, không cần database:
+
+```bash
+npm run lint --prefix web
+```
+
+```bash
+npm run build --prefix web
+```
+
+```bash
+npm test --prefix web
+```
 
 ## Biến môi trường
 
@@ -235,6 +269,7 @@ Mọi lỗi trả về cùng một dạng:
 ## Tài liệu
 
 - [PLAN.md](PLAN.md): spec
+- [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md): spec của web
 - [docs/erd.md](docs/erd.md): sơ đồ database
 - [docs/DECISIONS.md](docs/DECISIONS.md): các quyết định kỹ thuật
 - [docs/DEPLOY.md](docs/DEPLOY.md): deploy lên Railway
