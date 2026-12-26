@@ -1,11 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
-import { Link, useLocation } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import { logout } from './api/session.ts';
 import { useMe } from './auth/use-me.ts';
 
 export function Header() {
   return (
-    <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
+    <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-8 gap-y-1 py-2">
       <Link to="/" className="flex items-center gap-2 text-xl font-extrabold">
         <Ball />
         Đặt sân
@@ -42,17 +42,28 @@ function Account() {
     );
   }
   return (
-    <div className="flex items-center gap-4">
-      <span className="max-w-40 truncate">{me.data.fullName}</span>
-      <button
-        type="button"
-        className="button-quiet"
-        disabled={leave.isPending}
-        onClick={() => leave.mutate()}
-      >
-        Đăng xuất
-      </button>
-    </div>
+    <>
+      {/* On a narrow screen the links get their own line, under the rest. */}
+      <nav className="order-last w-full sm:order-none sm:mr-auto sm:w-auto">
+        <NavLink
+          to="/bookings"
+          className="inline-flex min-h-11 items-center font-semibold hover:underline aria-[current=page]:underline"
+        >
+          Lượt đặt của tôi
+        </NavLink>
+      </nav>
+      <div className="flex items-center gap-4">
+        <span className="max-w-32 truncate">{me.data.fullName}</span>
+        <button
+          type="button"
+          className="button-quiet px-4"
+          disabled={leave.isPending}
+          onClick={() => leave.mutate()}
+        >
+          Đăng xuất
+        </button>
+      </div>
+    </>
   );
 }
 

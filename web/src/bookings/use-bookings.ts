@@ -1,0 +1,79 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
+import {
+  type Booking,
+  cancelBooking,
+  createBooking,
+  listMyBookings,
+  type NewBooking,
+} from '../api/endpoints.ts';
+
+/** Books, then opens the page of the booking. */
+export function useBook() {
+  const navigate = useNavigate();
+  const refresh = useRefresh();
+
+  return useMutation({
+    mutationFn: book,
+    onSettled: (booking, _error, { courtId }) => {
+      refresh(courtId, booking);
+      if (booking) {
+        void navigate(`/bookings/${booking.id}`);
+      }
+    },
+  });
+}
+
+/**
+ * Never sends a booking twice by itself. When it fails, the booking may be there
+ * all the same: the answer got lost on the way, or this is the click after that.
+ */
+async function book(wanted: NewBooking): Promise<Booking> {
+  try {
+    return await createBooking(wanted);
+  } catch (error) {
+    const existing = await findMine(wanted).catch(() => undefined);
+    if (existing) {
+      return existing;
+    }
+    throw error;
+  }
+}
+
+async function findMine({ courtId, startAt, endAt }: NewBooking) {
+  const { data } = await listMyBookings(1); // the newest ones
+  return data.find(
+    (booking) =>
+      booking.courtId === courtId &&
+      booking.startAt === startAt &&
+      booking.endAt === endAt &&
+      ['PENDING', 'CONFIRMED'].includes(booking.status),
+  );
+}
+
+export function useCancel({ id, courtId }: Booking) {
+  const refresh = useRefresh();
+
+  return useMutation({
+    mutationFn: () => cancelBooking(id),
+    onSettled: (booking) => refresh(courtId, booking),
+  });
+}
+
+/**
+ * After a change, and also after a failure: that means this page is out of date.
+ * `booking` is what the API has just answered, if it did.
+ */
+function useRefresh() {
+  const queryClient = useQueryClient();
+
+  return (courtId: string, booking: Booking | undefined) => {
+    void queryClient.invalidateQueries({ queryKey: ['bookings'] });
+    void queryClient.invalidateQueries({
+      queryKey: ['courts', courtId, 'availability'],
+    });
+    if (booking) {
+      queryClient.setQueryData(['bookings', booking.id], booking);
+    }
+  };
+}

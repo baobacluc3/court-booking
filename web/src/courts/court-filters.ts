@@ -1,4 +1,5 @@
 import type { Sport } from '../api/endpoints.ts';
+import { readPage } from '../lib/read-page.ts';
 import { SPORT_KEYS } from './sports.ts';
 
 /** The API compares the exact name and has no endpoint that lists the districts. */
@@ -23,11 +24,10 @@ export interface CourtFilters {
  * on offer counts as "no filter" and never reaches the API.
  */
 export function readFilters(params: URLSearchParams): CourtFilters {
-  const page = params.get('page') ?? '';
   return {
     sport: SPORT_KEYS.find((sport) => sport === params.get('sport')),
     district: DISTRICTS.find((name) => name === params.get('district')),
     maxPrice: MAX_PRICES.find((price) => `${price}` === params.get('maxPrice')),
-    page: /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1,
+    page: readPage(params),
   };
 }

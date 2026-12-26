@@ -27,7 +27,7 @@ export function CourtPage() {
       court.error instanceof ApiError &&
       [400, 404].includes(court.error.status);
     return unknown ? (
-      <NotFoundPage />
+      <NotFoundPage reason="Địa chỉ có thể đã bị gõ sai, hoặc sân này không còn nhận đặt." />
     ) : (
       <LoadError error={court.error} onRetry={() => court.refetch()} />
     );

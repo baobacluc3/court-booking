@@ -5,6 +5,7 @@ import { money } from '../lib/money.ts';
 import { usePageTitle } from '../lib/use-page-title.ts';
 import { Choice } from '../ui/Choice.tsx';
 import { LoadError } from '../ui/LoadError.tsx';
+import { Pages } from '../ui/Pages.tsx';
 import { CourtDrawing } from './CourtDrawing.tsx';
 import {
   type CourtFilters,
@@ -68,7 +69,6 @@ export function CourtsPage() {
             ))}
           </ul>
           <Pages
-            params={params}
             page={filters.page}
             count={Math.ceil(courts.data.meta.total / PAGE_SIZE)}
           />
@@ -186,48 +186,5 @@ function CourtRow({ court }: { court: Court }) {
         <strong className="text-lg">{money(court.pricePerHour)}</strong> mỗi giờ
       </p>
     </li>
-  );
-}
-
-/** Links and not buttons: a page can be opened in a new tab, and Back works. */
-function Pages({
-  params,
-  page,
-  count,
-}: {
-  params: URLSearchParams;
-  page: number;
-  count: number;
-}) {
-  const linkTo = (target: number) => {
-    const next = new URLSearchParams(params);
-    next.set('page', String(target));
-    return { search: next.toString() };
-  };
-  const toTop = () => window.scrollTo(0, 0);
-
-  if (count <= 1 && page === 1) {
-    return null;
-  }
-  return (
-    <nav aria-label="Chuyển trang" className="mt-6 flex items-center gap-4">
-      {page > 1 && (
-        <Link
-          to={linkTo(Math.min(page - 1, count || 1))}
-          onClick={toTop}
-          className="button-quiet"
-        >
-          Trang trước
-        </Link>
-      )}
-      <span className="tabular-nums">
-        Trang {page}/{Math.max(count, 1)}
-      </span>
-      {page < count && (
-        <Link to={linkTo(page + 1)} onClick={toTop} className="button-quiet">
-          Trang sau
-        </Link>
-      )}
-    </nav>
   );
 }

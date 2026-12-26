@@ -6,6 +6,8 @@ export type User = Schemas['UserResponseDto'];
 export type Court = Schemas['CourtResponseDto'];
 export type Sport = Court['sport'];
 export type FreeSlot = Schemas['FreeSlotDto'];
+export type Booking = Schemas['BookingResponseDto'];
+export type NewBooking = Schemas['CreateBookingDto'];
 type CourtQuery = NonNullable<
   operations['CourtsController_list']['parameters']['query']
 >;
@@ -25,3 +27,18 @@ export const getAvailability = (id: string, date: string) =>
   api<Schemas['AvailabilityResponseDto']>('GET', `/courts/${id}/availability`, {
     query: { date },
   });
+
+export const createBooking = (body: NewBooking) =>
+  api<Booking>('POST', '/bookings', { body });
+
+/** The bookings of the logged-in user, newest first. */
+export const listMyBookings = (page: number) =>
+  api<Schemas['BookingListDto']>('GET', '/bookings/me', {
+    query: { page, limit: 10 },
+  });
+
+export const getBooking = (id: string) =>
+  api<Booking>('GET', `/bookings/${id}`);
+
+export const cancelBooking = (id: string) =>
+  api<Booking>('POST', `/bookings/${id}/cancel`);

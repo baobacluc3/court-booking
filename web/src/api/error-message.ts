@@ -7,6 +7,14 @@ const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: 'Email này đã có tài khoản. Hãy đăng nhập.',
   TOO_MANY_REQUESTS: 'Bạn thử quá nhiều lần. Chờ một phút rồi thử lại.',
   VALIDATION_ERROR: 'Thông tin chưa hợp lệ. Kiểm tra lại các ô đã nhập.',
+  UNAUTHORIZED: 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',
+  SLOT_TAKEN: 'Giờ này vừa có người đặt. Hãy chọn giờ khác còn trống.',
+  INVALID_BOOKING_WINDOW: 'Giờ này không còn đặt được. Hãy chọn giờ khác.',
+  OUTSIDE_OPENING_HOURS: 'Giờ này ngoài giờ mở cửa. Hãy chọn giờ khác.',
+  COURT_NOT_FOUND: 'Sân này không còn nhận đặt.',
+  BOOKING_NOT_CANCELLABLE: 'Lượt đặt này không còn hủy được.',
+  CANCELLATION_TOO_LATE:
+    'Còn dưới 2 giờ là đến giờ chơi nên không hủy được nữa.',
 };
 
 export function errorMessage(error: Error): string {

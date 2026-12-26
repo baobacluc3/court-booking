@@ -1,15 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { type Court, getAvailability } from '../api/endpoints.ts';
-import { money } from '../lib/money.ts';
 import { useNow } from '../lib/use-now.ts';
-import {
-  dayAndMonth,
-  fullDate,
-  timeRange,
-  vietnamTime,
-  weekday,
-} from '../lib/vietnam-time.ts';
+import { dayAndMonth, vietnamTime, weekday } from '../lib/vietnam-time.ts';
 import { CHIP, Choice } from '../ui/Choice.tsx';
 import { LoadError } from '../ui/LoadError.tsx';
 import {
@@ -18,8 +11,8 @@ import {
   durations,
   type StartOption,
   startOptions,
-  totalPrice,
 } from './booking-times.ts';
+import { BookingBar } from './BookingBar.tsx';
 import { DayStrip } from './DayStrip.tsx';
 
 /** Choose a day, a start and a duration. The choice lives in the address, so it survives a login. */
@@ -94,26 +87,19 @@ export function SlotPicker({ court }: { court: Court }) {
         />
       )}
       {chosen && (
-        <>
-          <DurationChoice
-            lengths={lengths}
-            value={minutes}
-            onChange={(length) => choose('minutes', String(length))}
-          />
-          <section
-            aria-label="Bạn đang chọn"
-            className="sticky bottom-0 -mx-4 border-t-2 border-ink bg-white p-4"
-          >
-            <p className="text-lg font-bold tabular-nums">
-              {timeRange(chosen.startAt, chosen.endAt)}, {fullDate(date)}
-            </p>
-            <p className="tabular-nums">
-              Tạm tính{' '}
-              <strong>{money(totalPrice(court.pricePerHour, minutes))}</strong>
-            </p>
-          </section>
-        </>
+        <DurationChoice
+          lengths={lengths}
+          value={minutes}
+          onChange={(length) => choose('minutes', String(length))}
+        />
       )}
+      {/* The key: another choice starts without the error about the last one. */}
+      <BookingBar
+        key={params.toString()}
+        court={court}
+        now={now}
+        chosen={chosen}
+      />
     </div>
   );
 }

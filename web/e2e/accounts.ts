@@ -5,9 +5,13 @@ export type Account = 'user1' | 'user2' | 'owner1';
 /** The login that log-in.setup.ts saved, for `storageState`. */
 export const loginOf = (account: Account) => `test-results/${account}.json`;
 
-/** Logs in on the login page. Rarely needed: the API allows 10 logins a minute. */
+/** Rarely needed: the API allows 10 logins a minute. */
 export async function logIn(page: Page, account: Account) {
   await page.goto('/login');
+  await fillLoginPage(page, account);
+}
+
+export async function fillLoginPage(page: Page, account: Account) {
   await page.getByLabel('Email').fill(`${account}@example.com`);
   await page
     .getByLabel('Mật khẩu')
