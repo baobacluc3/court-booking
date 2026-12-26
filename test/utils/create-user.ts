@@ -26,7 +26,14 @@ export async function createUser(
       role,
     }),
   );
-  const payload: AccessTokenPayload = { sub: user.id, role };
-  const token = app.get(JwtService, { strict: false }).sign(payload);
-  return { id: user.id, auth: `Bearer ${token}` };
+  return { id: user.id, auth: authFor(app, user) };
+}
+
+/** The Authorization header of a user who logged in with this role. */
+export function authFor(
+  app: INestApplication,
+  { id, role }: Pick<User, 'id' | 'role'>,
+): string {
+  const payload: AccessTokenPayload = { sub: id, role };
+  return `Bearer ${app.get(JwtService, { strict: false }).sign(payload)}`;
 }

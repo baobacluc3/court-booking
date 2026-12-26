@@ -15,7 +15,7 @@ import type {
 import type { CourtResponseDto } from '../src/courts/dto/court-response.dto.js';
 import { Role } from '../src/users/role.enum.js';
 import { createTestApp } from './utils/create-test-app.js';
-import { createUser, type TestUser } from './utils/create-user.js';
+import { authFor, createUser, type TestUser } from './utils/create-user.js';
 
 type BookingBody = Omit<BookingResponseDto, never>;
 type CourtBody = Omit<CourtResponseDto, never>;
@@ -109,6 +109,11 @@ describe('Bookings', () => {
       .get(`/api/v1/courts/${courtId}/bookings`)
       .set('Authorization', by.auth)
       .query(query);
+  const listPending = (by: TestUser, query: object = {}) =>
+    http()
+      .get('/api/v1/bookings/pending')
+      .set('Authorization', by.auth)
+      .query(query);
   const availability = (courtId: string, date: string) =>
     http().get(`/api/v1/courts/${courtId}/availability`).query({ date });
 
@@ -124,6 +129,7 @@ describe('Bookings', () => {
         courtDistrict: COURT.district,
         courtAddress: COURT.address,
         userId: user.id,
+        customerName: 'Test USER',
         startAt: window.startAt,
         endAt: window.endAt,
         status: 'PENDING',
@@ -381,6 +387,17 @@ describe('Bookings', () => {
       await confirm(ownerB, booking.id).expect(403);
     });
 
+    it('answers 403 for an owner who is only a USER now', async () => {
+      const booking = (
+        await create(user, slot(5, '10:00', '11:00')).expect(201)
+      ).body as BookingBody;
+      // What the next access token says after an ADMIN changed the role.
+      const auth = authFor(app, { id: ownerA.id, role: Role.USER });
+
+      await confirm({ id: ownerA.id, auth }, booking.id).expect(403);
+      expect((await getOne(user, booking.id)).body.status).toBe('PENDING');
+    });
+
     it('answers 409 for confirming twice', async () => {
       const booking = (
         await create(user, slot(5, '10:00', '11:00')).expect(201)
@@ -389,6 +406,57 @@ describe('Bookings', () => {
 
       const res = await confirm(ownerA, booking.id).expect(409);
       expect(res.body.code).toBe('BOOKING_NOT_PENDING');
+    });
+  });
+
+  describe('GET /bookings/pending', () => {
+    const idsOf = (res: request.Response) =>
+      (res.body as BookingListDto).data.map((booking) => booking.id);
+    const bookingOf = async (by: TestUser, start: string, end: string) =>
+      (await create(by, slot(5, start, end)).expect(201)).body as BookingBody;
+
+    it('lists what waits on the courts of the owner, the next to expire first', async () => {
+      const later = await bookingOf(user, '10:00', '11:00');
+      const sooner = await bookingOf(otherUser, '12:00', '13:00');
+      await db.query(
+        "UPDATE bookings SET expires_at = now() + interval '1 minute' WHERE id = $1",
+        [sooner.id],
+      );
+      const cancelled = await bookingOf(user, '14:00', '15:00');
+      await cancel(user, cancelled.id).expect(200);
+      const confirmed = await bookingOf(user, '16:00', '17:00');
+      await confirm(ownerA, confirmed.id).expect(200);
+
+      const res = await listPending(ownerA).expect(200);
+
+      expect(idsOf(res)).toEqual([sooner.id, later.id]);
+      expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 2 });
+      expect(res.body.data[1]).toEqual(later);
+      expect(idsOf(await listPending(ownerA, { limit: 1, page: 2 }))).toEqual([
+        later.id,
+      ]);
+    });
+
+    it('does not show one owner the bookings of another', async () => {
+      const booking = await bookingOf(user, '10:00', '11:00');
+
+      expect(idsOf(await listPending(ownerB).expect(200))).toEqual([]);
+      expect(idsOf(await listPending(admin).expect(200))).toEqual([booking.id]);
+    });
+
+    it('still lists a booking after its court was hidden', async () => {
+      const booking = await bookingOf(user, '10:00', '11:00');
+      await http()
+        .delete(`/api/v1/courts/${court.id}`)
+        .set('Authorization', ownerA.auth)
+        .expect(204);
+
+      expect(idsOf(await listPending(ownerA))).toEqual([booking.id]);
+    });
+
+    it('answers 403 for a USER and 401 for a guest', async () => {
+      await listPending(user).expect(403);
+      await http().get('/api/v1/bookings/pending').expect(401);
     });
   });
 

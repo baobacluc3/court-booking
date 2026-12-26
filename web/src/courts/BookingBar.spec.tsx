@@ -24,6 +24,7 @@ const booking: Booking = {
   courtDistrict: court.district,
   courtAddress: court.address,
   userId: 'u1',
+  customerName: 'Nguyễn Văn An',
   startAt: at('18:00'),
   endAt: at('19:30'),
   status: 'PENDING',

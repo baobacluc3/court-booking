@@ -18,7 +18,9 @@ import {
   type AuthUser,
   CurrentUser,
 } from '../common/decorators/current-user.decorator.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
 import { PaginationQueryDto } from '../common/pagination/pagination.dto.js';
+import { Role } from '../users/role.enum.js';
 import { BookingsService } from './bookings.service.js';
 import {
   BookingListDto,
@@ -54,6 +56,21 @@ export class BookingsController {
     };
   }
 
+  // Before ':id', which would read "pending" as an id.
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Get('pending')
+  @ApiOkResponse({ type: BookingListDto })
+  async findPending(
+    @CurrentUser() user: AuthUser,
+    @Query() query: PaginationQueryDto,
+  ): Promise<BookingListDto> {
+    const [bookings, total] = await this.bookings.findPending(user, query);
+    return {
+      data: bookings.map((booking) => BookingResponseDto.from(booking)),
+      meta: { page: query.page, limit: query.limit, total },
+    };
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: BookingResponseDto })
   async findOne(
@@ -73,6 +90,7 @@ export class BookingsController {
     return BookingResponseDto.from(await this.bookings.cancel(user, id));
   }
 
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post(':id/confirm')
   @HttpCode(200)
   @ApiOkResponse({ type: BookingResponseDto })

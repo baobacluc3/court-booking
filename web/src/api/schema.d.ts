@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BookingsController_findPending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings/{id}": {
         parameters: {
             query?: never;
@@ -426,6 +442,8 @@ export interface components {
             courtAddress: string;
             /** Format: uuid */
             userId: string;
+            /** @description Full name of the booker */
+            customerName: string;
             /** Format: date-time */
             startAt: string;
             /** Format: date-time */
@@ -778,6 +796,28 @@ export interface operations {
         };
     };
     BookingsController_findOwn: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingListDto"];
+                };
+            };
+        };
+    };
+    BookingsController_findPending: {
         parameters: {
             query?: {
                 page?: number;

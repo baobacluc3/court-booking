@@ -20,6 +20,7 @@ const booking: Booking = {
   courtDistrict: 'Quận 7',
   courtAddress: '7 Đường Số 7',
   userId: 'u1',
+  customerName: 'Nguyễn Văn An',
   startAt: toInstant('2027-01-11', '18:00').toISOString(),
   endAt: toInstant('2027-01-11', '19:30').toISOString(),
   status: 'PENDING',
@@ -101,10 +102,12 @@ describe('BookingPage', () => {
     };
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     screen.getByRole('heading', { name: 'Chờ xác nhận' });
+    screen.getByText(/Không kết nối được máy chủ/);
 
     answer = () => Response.json(confirmed);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     screen.getByRole('heading', { name: 'Đã xác nhận' });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('can be loaded again when the connection was gone at first', async () => {

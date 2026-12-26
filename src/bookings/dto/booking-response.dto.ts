@@ -22,6 +22,9 @@ export class BookingResponseDto {
   @ApiProperty({ format: 'uuid' })
   userId: string;
 
+  @ApiProperty({ description: 'Full name of the booker' })
+  customerName: string;
+
   @ApiProperty()
   startAt: Date;
 
@@ -44,7 +47,7 @@ export class BookingResponseDto {
   @ApiProperty()
   createdAt: Date;
 
-  /** The booking must come with its court. */
+  /** The booking must come with its court and its user. */
   static from(booking: Booking): BookingResponseDto {
     const dto = new BookingResponseDto();
     dto.id = booking.id;
@@ -53,6 +56,7 @@ export class BookingResponseDto {
     dto.courtDistrict = booking.court.district;
     dto.courtAddress = booking.court.address;
     dto.userId = booking.userId;
+    dto.customerName = booking.user.fullName;
     dto.startAt = booking.startAt;
     dto.endAt = booking.endAt;
     dto.status = booking.status;

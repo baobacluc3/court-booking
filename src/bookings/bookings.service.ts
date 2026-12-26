@@ -35,6 +35,9 @@ import { BookingStatus } from './booking-status.enum.js';
 import { Booking } from './booking.entity.js';
 import type { CreateBookingDto } from './dto/create-booking.dto.js';
 
+/** What BookingResponseDto needs besides the booking itself. */
+const WITH_COURT_AND_USER = { court: true, user: true };
+
 @Injectable()
 export class BookingsService {
   private readonly logger = new Logger(BookingsService.name);
@@ -76,7 +79,7 @@ export class BookingsService {
   ): Promise<[Booking[], number]> {
     return this.bookings.findAndCount({
       where: { userId: user.id },
-      relations: { court: true },
+      relations: WITH_COURT_AND_USER,
       order: { createdAt: 'desc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -92,8 +95,29 @@ export class BookingsService {
     await this.courts.findManaged(user, courtId);
     return this.bookings.findAndCount({
       where: { courtId },
-      relations: { court: true },
+      relations: WITH_COURT_AND_USER,
       order: { startAt: 'asc', id: 'asc' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+  }
+
+  /**
+   * One page of the PENDING bookings on every court the caller manages, hidden
+   * ones included. The next to expire comes first.
+   */
+  findPending(
+    user: AuthUser,
+    query: PaginationQueryDto,
+  ): Promise<[Booking[], number]> {
+    return this.bookings.findAndCount({
+      where: {
+        status: BookingStatus.PENDING,
+        // ADMIN manages every court.
+        ...(user.role !== Role.ADMIN && { court: { ownerId: user.id } }),
+      },
+      relations: WITH_COURT_AND_USER,
+      order: { expiresAt: 'asc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     });
@@ -187,7 +211,7 @@ export class BookingsService {
       );
       return manager.findOneOrFail(Booking, {
         where: { id },
-        relations: { court: true },
+        relations: WITH_COURT_AND_USER,
       });
     });
   }
@@ -258,11 +282,11 @@ export class BookingsService {
       });
   }
 
-  /** The booking with its court. */
+  /** The booking with its court and its user. */
   async findOrThrow(id: string): Promise<Booking> {
     const booking = await this.bookings.findOne({
       where: { id },
-      relations: { court: true },
+      relations: WITH_COURT_AND_USER,
     });
     if (!booking) {
       throw this.notFound();
