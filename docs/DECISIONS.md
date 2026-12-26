@@ -472,3 +472,29 @@
 ### Nút dùng thử trên trang đăng nhập
 - **Chọn:** build với `VITE_DEMO_PASSWORD` thì có nút vào thẳng bằng tài khoản mẫu, không có biến thì ẩn.
 - **Lý do:** người xem demo không phải tìm mật khẩu trong README. Biến này nằm trong file JS công khai, nên chỉ dùng cho USER và OWNER, không bao giờ cho ADMIN.
+
+## Web, phase W3: Đặt sân
+
+### Đặt lỗi thì đi tìm, không gửi lại
+- **Vấn đề:** mất mạng sau khi server đã ghi booking nhưng trước khi câu trả lời về tới. Khách thấy lỗi, bấm lại thì nhận `409 SLOT_TAKEN` do chính lượt đặt của mình.
+- **Chọn:** `POST /bookings` không bao giờ tự gửi lại. Gặp bất kỳ lỗi nào thì xem `GET /bookings/me`: có lượt đặt đúng sân, đúng giờ và còn hiệu lực thì mở luôn lượt đó, không có mới báo lỗi. Bấm lại vì thế cũng an toàn.
+- **Loại:** idempotency key: thêm header, cột và luật mới ở API, trong khi constraint chống trùng giờ đã làm cho request thứ hai không thể tạo thêm booking.
+- **Đã thử:** Playwright cho request tới server rồi cắt câu trả lời: web mở đúng lượt đặt và chỉ có một request được gửi.
+
+### Vẫn phải xử lý 409 dù web đã ẩn giờ bận
+- **Lý do:** giờ trống trên màn hình là ảnh chụp lúc tải trang. Giữa lúc đó và lúc bấm, người khác đặt được.
+- **Chọn:** báo "Giờ này vừa có người đặt" ngay tại thanh đặt sân và tải lại giờ trống. Thông báo ở lại dù giờ đang chọn đã biến mất, và mất đi khi khách chọn giờ khác.
+
+### Đếm ngược chỉ để nhìn, trạng thái do server quyết
+- **Vấn đề:** đồng hồ của khách có thể lệch, và job hết hạn có thể chạy trễ khoảng một phút khi Redis có sự cố.
+- **Chọn:** về 0 thì hiện "đang cập nhật". Chỉ ghi "Đã hết hạn" khi API trả `EXPIRED`. Khi còn PENDING, trang hỏi lại API mỗi 5 giây; đổi trạng thái rồi thì thôi.
+- **Hạn chế:** đồng hồ máy khách lệch bao nhiêu thì số đếm ngược lệch bấy nhiêu. Trạng thái vẫn đúng.
+
+### Booking trả kèm tên và địa chỉ sân
+- **Vấn đề:** danh sách lượt đặt chỉ có `courtId`. Gọi `GET /courts/:id` cho từng dòng thì chậm, và sân đã ẩn trả 404 nên khách không xem lại được mình đã đặt ở đâu.
+- **Chọn:** join bảng `courts` khi đọc booking, trả thêm `courtName`, `courtDistrict`, `courtAddress`, `expiresAt`.
+- **Loại:** trả cả object sân lồng bên trong: kéo theo các trường không liên quan như `ownerId`.
+
+### Hỏi lại trước khi hủy bằng `<dialog>` của HTML
+- **Lý do:** trình duyệt lo sẵn việc giữ focus trong hộp thoại, phím Esc và trả focus về nút cũ. Nút đứng đầu là "Giữ lại", nên bấm Enter nhầm không làm mất lượt đặt.
+- Hủy bị từ chối thì tải lại trạng thái: có thể lần bấm trước đã hủy xong mà câu trả lời không về tới.

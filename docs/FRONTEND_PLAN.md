@@ -1,7 +1,7 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2, W3.
 
 Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
@@ -58,11 +58,11 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 **Tự kiểm tra:** Có XSS thì cookie `httpOnly` chặn được gì và không chặn được gì? Đã có `SameSite=Strict`, vì sao vẫn kiểm tra CSRF?
 
 ### Phase W3: Đặt sân (quan trọng nhất)
-- [ ] API: `BookingResponseDto` thêm `expiresAt` và ba trường của sân. `expiresAt` phải khai báo `type: Date, nullable: true` cho Swagger, nếu không kiểu sinh ra cho web bị sai. Cập nhật test đang so khớp nguyên response.
-- [ ] Xác nhận, gọi `POST /bookings`, rồi sang trang booking. Mất mạng thì không gửi lại mà xem `GET /bookings/me`, vì lần đầu có thể đã thành công. Đặt `networkMode: 'always'` cho mutation: mặc định TanStack Query giữ request khi mất mạng rồi tự gửi sau, khách không biết sân đã bị đặt.
-- [ ] Gặp `409 SLOT_TAKEN` thì báo giờ vừa có người đặt và tải lại giờ trống.
-- [ ] Trang booking đếm ngược 10 phút và hỏi lại API mỗi 5 giây khi còn PENDING. Về 0 thì hiện "đang cập nhật", không tự ghi là hết hạn: trạng thái do server quyết và có thể trễ khoảng một phút.
-- [ ] Danh sách booking của tôi, nút hủy. Nhắc trước khi đặt: nếu giờ chơi còn dưới 2 giờ thì chủ sân xác nhận xong là không hủy được nữa.
+- [x] API: `BookingResponseDto` thêm `expiresAt` và ba trường của sân. `expiresAt` phải khai báo `type: Date, nullable: true` cho Swagger, nếu không kiểu sinh ra cho web bị sai. Cập nhật test đang so khớp nguyên response.
+- [x] Xác nhận, gọi `POST /bookings`, rồi sang trang booking. Mất mạng thì không gửi lại mà xem `GET /bookings/me`, vì lần đầu có thể đã thành công. Đặt `networkMode: 'always'` cho mutation: mặc định TanStack Query giữ request khi mất mạng rồi tự gửi sau, khách không biết sân đã bị đặt.
+- [x] Gặp `409 SLOT_TAKEN` thì báo giờ vừa có người đặt và tải lại giờ trống.
+- [x] Trang booking đếm ngược 10 phút và hỏi lại API mỗi 5 giây khi còn PENDING. Về 0 thì hiện "đang cập nhật", không tự ghi là hết hạn: trạng thái do server quyết và có thể trễ khoảng một phút.
+- [x] Danh sách booking của tôi, nút hủy. Nhắc trước khi đặt: nếu giờ chơi còn dưới 2 giờ thì chủ sân xác nhận xong là không hủy được nữa.
 
 **Xong khi** Playwright có: hai khách cùng bấm một giờ → một người đặt được, người kia thấy thông báo và giờ trống mới; đặt rồi hủy → giờ đó trống lại.
 **Tự kiểm tra:** Web đã ẩn giờ bận, vì sao vẫn phải xử lý 409?
