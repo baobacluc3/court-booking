@@ -59,6 +59,25 @@ jobs:
       - run: npm run test:e2e
       - run: npm run seed
 
+  web:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+
   # Runs the image the way the deploy does: migrate and seed, then start.
   docker:
     runs-on: ubuntu-latest
@@ -124,6 +143,13 @@ jobs:
           curl --fail --silent --show-error --output /dev/null \
             --json "{\"email\":\"user1@example.com\",\"password\":\"$SEED_DEMO_PASSWORD\"}" \
             http://localhost:3000/api/v1/auth/login
+      - name: The web app opens from any address, an unknown API path is still a JSON 404
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/courts/1 --output page.html
+          grep '<div id="root">' page.html
+          script=$(grep --only-matching '/assets/[^"]*\.js' page.html)
+          curl --fail --silent --show-error --output /dev/null "http://localhost:3000$script"
+          curl --silent http://localhost:3000/api/v1/nope | grep '"code":"NOT_FOUND"'
       - name: SIGTERM closes the app before the 10 second limit
         run: |
           docker stop --time 10 app
