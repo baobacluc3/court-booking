@@ -115,7 +115,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
-      - run: docker build -t court-booking .
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: docker build --build-arg VITE_DEMO_PASSWORD="$SEED_DEMO_PASSWORD" -t court-booking .
       - name: Random keys, because production refuses the ones written in this repo
         run: |
           echo "JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
@@ -148,12 +153,17 @@ jobs:
           curl --fail --silent --show-error http://localhost:3000/courts/1 --output page.html
           grep '<div id="root">' page.html
           script=$(grep --only-matching '/assets/[^"]*\.js' page.html)
-          curl --fail --silent --show-error --output /dev/null "http://localhost:3000$script"
+          curl --fail --silent --show-error "http://localhost:3000$script" --output app.js
+          grep --quiet "$SEED_DEMO_PASSWORD" app.js # the demo logins on the login page
           curl --silent http://localhost:3000/api/v1/nope | grep '"code":"NOT_FOUND"'
       - name: The web app was built with the types of this API
         run: |
           npm run api:types --prefix web
           git diff --exit-code web/src/api/schema.d.ts
+      - name: Customers book and owners confirm in a real browser
+        run: |
+          npm ci --prefix web
+          npm run e2e --prefix web
       - name: SIGTERM closes the app before the 10 second limit
         run: |
           docker stop --time 10 app
