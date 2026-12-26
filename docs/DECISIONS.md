@@ -451,7 +451,8 @@
 
 ### `localStorage` chỉ ghi "đang đăng nhập"
 - **Vấn đề:** JavaScript không đọc được cookie `httpOnly`, nên web không biết có đang đăng nhập không.
-- **Chọn:** ghi thời điểm login hoặc refresh gần nhất. Khách chưa đăng nhập thì không phải gọi API để nhận 401. Tab khác thấy giá trị này xuất hiện hay biến mất thì tải lại trang, nên đăng xuất một tab là mọi tab ra theo.
+- **Chọn:** ghi một số ngẫu nhiên, đổi sau mỗi lần login hoặc refresh. Khách chưa đăng nhập thì không phải gọi API để nhận 401. Tab khác thấy giá trị này xuất hiện hay biến mất thì tải lại trang, nên đăng xuất một tab là mọi tab ra theo.
+- **Loại:** ghi thời điểm (cách làm đầu tiên). Trên máy CI, hai lần ghi rơi vào cùng một mili giây nên giá trị không đổi, request đang chờ khóa tưởng chưa ai refresh và test đỏ ngẫu nhiên. Test giờ cho đồng hồ đứng yên để giữ điều này.
 - **Đăng xuất là tải lại cả trang**, để không còn dữ liệu của người cũ trong bộ nhớ. Bấm Back sau đó cũng tải lại: đã thử bỏ đoạn này thì Chrome hiện lại trang cũ kèm tên người vừa đăng xuất.
 
 ### Refresh lỗi thì không xóa cookie
@@ -530,3 +531,16 @@
 
 ### Không có nút từ chối
 - **Lý do:** spec chỉ cho người đặt hủy. Chủ sân không nhận thì không cần làm gì, hết 10 phút booking tự hết hạn. Màn hình ghi rõ điều này.
+
+## Web, phase W5: Hoàn thiện
+
+### Playwright trong CI chạy trên chính image Docker
+- **Vấn đề:** image là thứ sẽ deploy, mà CI mới chỉ dùng curl để hỏi nó. Lỗi cookie, CSP hay thiếu file tĩnh chỉ lộ ra trong trình duyệt.
+- **Chọn:** CI dựng image, migrate, seed, chạy container, rồi cho Playwright đặt sân và xác nhận trên đó. Dùng Chrome có sẵn trên máy của GitHub nên không phải tải trình duyệt.
+- **Loại:** chạy trên server dev của Vite: nhanh hơn, nhưng đó không phải thứ người dùng mở.
+- **Hạn chế:** Chrome nhận cookie `Secure` trên `http://localhost`, nên CI chưa chứng minh được gì về HTTPS. Phần đó kiểm tra tay sau khi deploy, theo DEPLOY.md.
+
+### Dùng được chỉ bằng bàn phím, trên màn hình 360 px
+- **Chọn:** nút chọn ngày, giờ, thời lượng là `<input type="radio">` thật được vẽ lại bằng CSS. Tab, phím mũi tên và tên đọc cho trình đọc màn hình đều có sẵn, không phải tự viết.
+- **Đã kiểm tra** bằng Playwright: đặt rồi hủy một sân chỉ bằng bàn phím ở 360 px, và không trang nào phải cuộn ngang.
+- **Chưa kiểm tra:** trình đọc màn hình thật, Safari, Firefox và điện thoại thật.

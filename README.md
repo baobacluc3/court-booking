@@ -4,16 +4,28 @@ REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL
 Trọng tâm kỹ thuật: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân, kể cả khi nhiều request đến cùng lúc.
 Booking chưa được xác nhận sau 10 phút sẽ tự hết hạn và trả lại chỗ.
 
-**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web đã đủ luồng chính: khách tìm sân, đặt và hủy; chủ sân xác nhận. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
+**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Web đã xong, sẽ deploy cùng API. Lộ trình ở [PLAN.md](PLAN.md) và [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ## Demo
 
 Chưa deploy. Hướng dẫn ở [docs/DEPLOY.md](docs/DEPLOY.md).
-<!-- Sau khi deploy, thay dòng trên bằng: link Swagger, link health, mật khẩu demo. Không ghi mật khẩu ADMIN. -->
+<!-- Sau khi deploy, thay dòng trên bằng: link web, link Swagger, mật khẩu demo. Không ghi mật khẩu ADMIN. -->
 
-Tài khoản thử: `user1@example.com` (USER) và `owner1@example.com` (OWNER).
+![Trang đặt sân: dải giờ của một ngày vẽ như mặt sân, giờ đã có người đặt bị gạch chéo, giờ đang chọn màu vàng](docs/images/court-page.png)
 
-Đặt thử một sân trên Swagger (`/docs`):
+Đi hết luồng đặt sân trên web:
+
+1. Đăng nhập bằng `user1@example.com`, mở một sân **có số lẻ ở cuối tên**, chọn ngày giờ rồi bấm **Đặt sân**. Trang lượt đặt đếm ngược 10 phút giữ chỗ.
+2. Mở một cửa sổ ẩn danh, đăng nhập bằng `owner1@example.com`, vào **Chờ xác nhận** và bấm **Xác nhận**. Cần cửa sổ ẩn danh vì các tab thường dùng chung một phiên đăng nhập.
+3. Trang của khách tự chuyển sang **Đã xác nhận**, không cần tải lại.
+
+Sân số lẻ là của `owner1@example.com`, sân số chẵn là của `owner2@example.com`.
+
+![Trang của chủ sân: các lượt đặt đang chờ, thời gian còn lại và nút xác nhận](docs/images/owner-page.png)
+
+### Thử bằng Swagger
+
+Mở `/docs` rồi đặt một sân:
 
 1. `POST /auth/login` với tài khoản `user1@example.com`. Trình duyệt tự giữ cookie đăng nhập, không cần bấm **Authorize**.
 2. `GET /courts`, chép `id` của một sân.

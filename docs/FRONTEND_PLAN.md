@@ -1,7 +1,7 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0, W1, W2, W3, W4.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0 đến W4. W5 còn bước deploy, chủ repo tự làm vì cần tài khoản và secret.
 
 Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
@@ -77,10 +77,11 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 **Tự kiểm tra:** Hỏi lại định kỳ hơn và kém gì so với WebSocket?
 
 ### Phase W5: Hoàn thiện và deploy
-- [ ] Dùng được bằng bàn phím và trên màn hình rộng 360 px.
-- [ ] Playwright chạy trong CI trên image Docker.
+- [x] Dùng được bằng bàn phím và trên màn hình rộng 360 px.
+- [x] Playwright chạy trong CI trên image Docker.
 - [ ] Deploy theo `docs/DEPLOY.md`, rồi kiểm tra trên bản HTTPS: cookie có `Secure`, console không có lỗi CSP, file JS có được nén không (Express gửi không nén). Thử điện thoại trên bản này, vì bản build mở qua HTTP trong mạng LAN chỉ ra trang trắng.
-- [ ] README: link web, tài khoản demo USER và OWNER, ảnh chụp. Muốn xem hai vai cùng lúc thì mở thêm cửa sổ ẩn danh, vì các tab dùng chung cookie. Sân số lẻ là của `owner1`, số chẵn của `owner2`.
+- [ ] README: điền link web sau khi deploy.
+- [x] README: tài khoản demo USER và OWNER, ảnh chụp. Muốn xem hai vai cùng lúc thì mở thêm cửa sổ ẩn danh, vì các tab dùng chung cookie. Sân số lẻ là của `owner1`, số chẵn của `owner2`.
 
 **Xong khi:** người lạ mở link, đặt được sân trên web, rồi đăng nhập chủ sân demo và xác nhận được.
 **Tự kiểm tra:** Header nào của helmet làm bản build trắng trang khi mở qua HTTP trong mạng LAN?

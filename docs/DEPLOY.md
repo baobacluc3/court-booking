@@ -45,12 +45,17 @@ Pre-deploy chạy một lần cho mỗi lần deploy, trước khi bản mới n
 2. Đổi Pre-deploy Command thành `npm run release`, rồi xóa `SEED_ADMIN_PASSWORD` và `SEED_DEMO_PASSWORD`.
 3. Kiểm tra:
    - `https://<domain>/api/v1/health` trả 200.
-   - `https://<domain>/` hiện trang web và số sân.
+   - `https://<domain>/` hiện danh sách sân. Tải lại trang của một sân vẫn ra trang đó.
+   - Làm theo mục Demo trong README với hai cửa sổ: khách đặt, chủ sân xác nhận, trang của khách tự đổi.
+   - DevTools, tab Application: hai cookie `access_token` và `refresh_token` có `HttpOnly`, `Secure`, `SameSite=Strict`.
+   - DevTools, tab Console: không có lỗi CSP.
+   - DevTools, tab Network: file `.js` có header `Content-Encoding` không. App gửi không nén (khoảng 330 KB, nén gzip còn khoảng 104 KB), nên việc nén tùy vào proxy của Railway.
+   - Mở bằng điện thoại, đặt rồi hủy một sân. CI chỉ kiểm tra trên Chrome của máy tính.
    - Mở `https://<domain>/docs`, đăng nhập và đặt sân theo README.
    - Đặt một sân rồi chờ 10 phút: booking chuyển sang `EXPIRED`.
    - Login sai 11 lần thì nhận 429. Dùng mạng khác (ví dụ 4G) vẫn đăng nhập được: rate limit đang tính theo từng IP.
    - Trong Redis: `CONFIG GET maxmemory-policy` là `noeviction`, để Redis không tự xóa job.
-4. Điền link demo và mật khẩu demo vào README.
+4. Điền link web và mật khẩu demo vào README.
 5. Đặt giới hạn chi tiêu trong phần Usage nếu dùng gói trả tiền.
 
 ## Quay lại bản cũ

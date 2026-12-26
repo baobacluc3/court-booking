@@ -12,3 +12,4 @@ Khi AGENTS.md mâu thuẫn với PLAN.md thì theo PLAN.md (ví dụ: auth, idem
 - `npm run migration:generate -- src/database/migrations/Ten`, `migration:run`, `migration:revert`
 - `npm run seed`
 - Web: `npm run dev --prefix web` (cổng 5173, cần API đang chạy), `npm run lint --prefix web`, `npm run build --prefix web`, `npm test --prefix web`
+- Test trên trình duyệt: `npm run e2e --prefix web` (cần API ở cổng 3000, dữ liệu seed và web đã build)
