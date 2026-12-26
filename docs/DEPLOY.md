@@ -17,6 +17,7 @@ Giá xem ngày 2026-12-25: gói Free có $5 usage mỗi tháng, không cần th�
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
 | `REDIS_URL` | `${{Redis.REDIS_URL}}` |
 | `JWT_SECRET` | Chuỗi ngẫu nhiên: `openssl rand -base64 48` |
+| `PAYMENT_WEBHOOK_SECRET` | Một chuỗi ngẫu nhiên khác, tạo cùng cách. Ai biết chuỗi này thì xác nhận được booking mà không trả tiền |
 | `CLIENT_IP_HEADER` | `x-real-ip` |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `10` (mặc định 0: app bị tắt ngay, không kịp đóng kết nối) |
 | `SEED_ADMIN_PASSWORD` | Mật khẩu mạnh, **không công khai**, chỉ cần cho lần deploy đầu |

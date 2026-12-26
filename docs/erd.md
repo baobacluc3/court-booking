@@ -6,6 +6,7 @@ erDiagram
     users ||--o{ courts : "sở hữu"
     users ||--o{ bookings : "đặt"
     courts ||--o{ bookings : "có"
+    bookings ||--o{ payments : "được trả bằng"
 
     users {
         uuid id PK
@@ -53,5 +54,22 @@ erDiagram
         timestamptz expires_at "hạn giữ chỗ khi PENDING"
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    payments {
+        uuid id PK
+        uuid booking_id FK "tối đa một payment PENDING mỗi booking"
+        varchar provider "fake"
+        varchar provider_ref UK "id phía cổng thanh toán"
+        int amount "VND, > 0"
+        enum status "PENDING, SUCCEEDED, FAILED, REFUND_REQUIRED"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    webhook_events {
+        varchar provider PK
+        varchar event_id PK "event đã xử lý, chống xử lý lặp"
+        timestamptz received_at
     }
 ```

@@ -4,7 +4,7 @@ REST API đặt sân thể thao, viết bằng NestJS 12, TypeScript, PostgreSQL
 Trọng tâm kỹ thuật: không bao giờ có hai booking còn hiệu lực trùng giờ trên cùng một sân, kể cả khi nhiều request đến cùng lúc.
 Booking chưa được xác nhận sau 10 phút sẽ tự hết hạn và trả lại chỗ.
 
-**Trạng thái:** xong phase 0 đến 4, đang làm phase 7 (deploy). Chưa có thanh toán. Lộ trình ở [PLAN.md](PLAN.md).
+**Trạng thái:** xong phase 0 đến 5, đang làm phase 7 (deploy). Thanh toán là giả lập, không có tiền thật. Lộ trình ở [PLAN.md](PLAN.md).
 
 ## Demo
 
@@ -20,7 +20,7 @@ Tài khoản thử: `user1@example.com` (USER) và `owner1@example.com` (OWNER).
 3. `GET /courts/{id}/availability` với `date` là ngày mai để xem giờ trống.
 4. `POST /bookings` với `courtId` và giờ trong khoảng trống, dài 1 đến 4 giờ. Giờ gửi lên là UTC: 10:00 ở Việt Nam là `03:00:00.000Z`. Ngày mẫu có sẵn trên Swagger đã qua, phải sửa lại.
 5. Gửi lại đúng request đó: nhận `409 SLOT_TAKEN`.
-6. Đăng nhập bằng `owner1@example.com` hoặc `owner2@example.com` (tùy sân của ai) và gọi `POST /bookings/{id}/confirm` trong vòng 10 phút.
+6. Đăng nhập bằng `owner1@example.com` hoặc `owner2@example.com` (tùy sân của ai) và gọi `POST /bookings/{id}/confirm` trong vòng 10 phút. Muốn thử thanh toán thay cho bước này thì xem mục [Thanh toán](#thanh-toán-giả-lập).
 
 ## Bài toán đặt trùng và cách giải
 
@@ -110,6 +110,7 @@ Thiếu hoặc sai một biến thì app không khởi động.
 | `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
 | `REDIS_URL` | Chuỗi kết nối Redis, dùng cho hàng đợi |
 | `JWT_SECRET` | Khóa ký access token, ít nhất 32 ký tự. Khi deploy phải dùng chuỗi ngẫu nhiên: `openssl rand -base64 48` |
+| `PAYMENT_WEBHOOK_SECRET` | Khóa ký webhook thanh toán, ít nhất 32 ký tự, khác `JWT_SECRET` |
 | `CLIENT_IP_HEADER` | Không bắt buộc. Header chứa IP thật của client, dùng cho rate limit. Chỉ đặt khi app chạy sau proxy luôn ghi đè header này (Railway: `x-real-ip`) |
 | `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD` | Chỉ dùng cho `npm run seed`, ít nhất 8 ký tự |
 | `TEST_DATABASE_URL` | Chỉ dùng cho e2e, tên database phải kết thúc bằng `_test` |
@@ -184,6 +185,32 @@ Booking mới ở trạng thái PENDING và giữ chỗ 10 phút. Không đượ
 Việc này do một delayed job BullMQ cho từng booking thực hiện, cộng với một job quét mỗi phút phòng khi delayed job bị mất.
 Redis chết thì vẫn đặt sân được, chỉ có việc hết hạn bị trễ tới khi Redis chạy lại.
 
+## Thanh toán (giả lập)
+
+`FakePaymentProvider` đóng vai cổng thanh toán: không cần tài khoản bên ngoài, không có tiền thật.
+
+| Method | Path | Quyền |
+|---|---|---|
+| POST | `/api/v1/bookings/:id/payments` | Người đặt. Gọi lại thì nhận đúng payment đang chờ |
+| POST | `/api/v1/payments/webhook` | Cổng thanh toán, kiểm tra bằng chữ ký HMAC-SHA256 |
+
+Thử trên máy: tạo booking, gọi `POST /bookings/:id/payments`, rồi dùng `providerRef` và `amount` nhận được để giả làm cổng thanh toán báo về:
+
+```bash
+npm run fake:pay -- --ref <providerRef> --amount <amount>
+```
+
+Booking chuyển sang CONFIRMED. Thêm `--event-id evt_1` và chạy hai lần: lần sau nhận `{"duplicate":true}`. Thêm `--failed` để báo thanh toán thất bại.
+
+| Tình huống | Payment | Booking |
+|---|---|---|
+| Trả đủ tiền | SUCCEEDED | CONFIRMED |
+| Thanh toán thất bại | FAILED | giữ PENDING, tạo payment mới được |
+| Sai số tiền | REFUND_REQUIRED | giữ PENDING |
+| Tiền về sau khi booking EXPIRED hoặc CANCELLED | REFUND_REQUIRED | không đổi |
+| Trả hai lần cho một booking | cái sau là REFUND_REQUIRED | CONFIRMED |
+| Hủy booking đã trả tiền | REFUND_REQUIRED | CANCELLED |
+
 ## Định dạng lỗi
 
 Mọi lỗi trả về cùng một dạng:
@@ -194,7 +221,10 @@ Mọi lỗi trả về cùng một dạng:
 
 ## Hạn chế còn lại
 
-- Chưa có thanh toán: chủ sân xác nhận booking bằng tay, trong vòng 10 phút.
+- Thanh toán là giả lập. `REFUND_REQUIRED` chỉ là đánh dấu: chưa có API hoàn tiền hay liệt kê payment cần hoàn.
+- Tiền về sai số thì số tiền thực nhận chỉ nằm trong log, bảng `payments` chỉ lưu số tiền phải trả.
+- Nếu webhook không bao giờ tới, booking tự hết hạn. Chưa có job hỏi lại cổng thanh toán để đối soát.
+- `webhook_events` chưa được dọn, bảng lớn dần theo thời gian.
 - Rate limit đếm trong bộ nhớ, chạy nhiều instance thì mỗi instance đếm riêng.
 - Đổi role của một user thì access token cũ còn hiệu lực với role cũ tối đa 15 phút.
 - Chưa có API liệt kê sân đã ẩn; chủ sân phải giữ id để bật lại.

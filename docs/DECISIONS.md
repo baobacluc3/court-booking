@@ -258,6 +258,55 @@
 ### Thư viện ngoài bảng ở mục 3
 - `ioredis`: driver Redis mà `bullmq` cần, tương tự `pg` với TypeORM.
 
+## Phase 5: Thanh toán giả lập
+
+### Webhook: một transaction cho tất cả
+- **Vấn đề:** cổng thanh toán gửi một event nhiều lần, và app có thể chết giữa chừng.
+- **Chọn:** ghi `webhook_events`, cập nhật payment và booking trong cùng một transaction. Trùng khóa chính `(provider, event_id)` thì trả 200 và không làm gì.
+- **Loại:** ghi event trước ở transaction riêng: nếu bước sau lỗi, lần gửi lại bị coi là trùng và tiền bị mất dấu.
+- **Đã thử:** ghi event ngoài transaction thì 2 test ở nhóm "when something goes wrong half way" fail. Bỏ kiểm tra trùng thì test "5 times in parallel" fail.
+- **Hệ quả:** lỗi bất kỳ trả mã khác 2xx và không để lại gì trong DB, nên lần gửi lại chạy như lần đầu. Vì vậy ở đây không cần tự retry deadlock.
+
+### Mọi luồng khóa booking trước
+- **Vấn đề:** webhook đọc booking CONFIRMED, đúng lúc đó người dùng hủy, rồi webhook ghi SUCCEEDED. Kết quả: booking đã hủy mà vẫn giữ tiền. UPDATE có điều kiện chỉ bảo vệ được một bảng.
+- **Chọn:** webhook và hủy booking đều `SELECT ... FOR UPDATE` dòng booking trước, rồi mới xét trạng thái và sửa payment. UPDATE vẫn giữ điều kiện trạng thái cũ như mục 5.
+- **Lý do:** cùng một thứ tự khóa (booking rồi payment) nên hai luồng chờ nhau thay vì deadlock.
+- **Đã thử:** bỏ khóa ở webhook thì 2 test fail.
+
+### Sửa lỗi có sẵn: hủy sát giờ
+- **Vấn đề:** từ phase 3, `cancel()` đọc trạng thái rồi mới UPDATE. Booking được xác nhận ở giữa hai bước thì hủy được dù còn dưới 2 giờ.
+- **Chọn:** đọc và cập nhật dưới cùng một khóa. Bỏ khóa thì test "applies the 2 hour rule when a confirmation lands just before" fail.
+
+### Gọi lặp `POST /bookings/:id/payments`
+- **Chọn:** theo lựa chọn của chủ repo, trả lại payment đang PENDING. Partial unique index `payments_one_pending_per_booking` bảo đảm khi các request chạy song song.
+- **Loại:** header `Idempotency-Key`: phải thêm bảng lưu key và response. Trả 409: client mất response đầu thì không lấy lại được payment.
+- **Lưu ý:** gọi cổng thanh toán ngoài transaction, để mạng chậm không giữ khóa database. Request thua cuộc bỏ đi `providerRef` của nó, và chưa ai nhìn thấy mã đó nên không ai trả tiền vào được.
+- **Đã thử:** đổi unique index thành index thường thì test 10 request song song fail.
+
+### Có tiền thì phải ghi nhận
+- **Sai số tiền:** payment là `REFUND_REQUIRED` chứ không phải `FAILED`, vì tiền đã về. Booking vẫn PENDING nên trả lại đúng số được.
+- **Thành công tới sau thất bại:** vẫn nhận, vì có cổng báo một lần thử hỏng rồi mới báo thành công. Thất bại tới sau thành công thì bỏ qua.
+- **Trả hai lần cho một booking:** cái sau là `REFUND_REQUIRED`.
+- **Không tìm thấy payment:** trả 404 và không ghi event, để lần gửi lại vẫn được xử lý.
+
+### Chữ ký
+- **Chọn:** HMAC-SHA256 trên `timestamp.rawBody`, đặt trong hai header. Kiểm tra trong guard, chạy trước validation, nên body chưa ký không được xét tới.
+- **Loại:** ký trên `JSON.stringify(body)`: chuỗi tạo lại có thể khác từng byte với chuỗi đã nhận.
+- **Lý do ký cả timestamp:** nếu không, kẻ nghe lén gắn timestamp mới vào request cũ là qua được giới hạn 5 phút.
+
+### Giữ endpoint xác nhận bằng tay
+- **Chọn:** theo lựa chọn của chủ repo, dùng cho khách trả tiền mặt. Tiền online về sau đó thì payment là SUCCEEDED, booking giữ nguyên CONFIRMED.
+
+### Giả lập trả tiền bằng script
+- **Chọn:** `npm run fake:pay` ký và gửi webhook thật, theo lựa chọn của chủ repo.
+- **Loại:** endpoint "đã trả": thêm API ngoài spec.
+- **Hạn chế:** người xem bản demo online không tự thanh toán được, họ dùng xác nhận bằng tay.
+
+### Migration tự sinh đòi xóa constraint chống trùng
+- **Vấn đề:** `migration:generate` sinh ra `DROP CONSTRAINT "bookings_no_overlap"`, vì constraint chỉ có trong migration mà không có trong entity.
+- **Chọn:** xóa dòng đó, và khai báo constraint bằng `@Exclusion` trong `Booking`. Chạy lại `migration:generate` thì báo không còn khác biệt.
+- **Bài học:** luôn đọc migration tự sinh trước khi chạy.
+
 ## Phase 7: Deploy
 
 ### Nơi deploy
