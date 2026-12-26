@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen } from '@testing-library/react';
 import type { Court } from '../api/endpoints.ts';
 import { toInstant } from '../lib/vietnam-time.ts';
 import { fakeApi, openApp, refuse } from '../test-utils.tsx';
@@ -48,6 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  focusManager.setFocused(undefined);
 });
 
 describe('CourtPage', () => {
@@ -65,7 +67,7 @@ describe('CourtPage', () => {
       '22:30',
       '23:00',
     ]);
-    screen.getByRole('img', { name: 'Giờ trống: 06:00–08:00, 20:00–24:00' });
+    screen.getByRole('img', { name: 'Giờ trống: 20:15–24:00' });
   });
 
   it('keeps the choice in the address and shows the price', async () => {
@@ -105,7 +107,40 @@ describe('CourtPage', () => {
     expect(screen.queryByText('Thời lượng')).toBeNull();
   });
 
-  it('says that a day has no free hour left', async () => {
+  it('does not take the start of a day that has passed over to today', async () => {
+    fakeApi(answers);
+    openApp('/courts/c1?date=2027-01-09&start=20:30&minutes=60');
+
+    await screen.findByRole('radio', { name: '20:30' });
+    expect(screen.queryByText('Thời lượng')).toBeNull();
+  });
+
+  it('writes the day next to the start, also when it is today', async () => {
+    fakeApi(answers);
+    const app = openApp('/courts/c1');
+
+    fireEvent.click(await screen.findByRole('radio', { name: '20:30' }));
+
+    expect(app.address()).toBe(`/courts/c1?date=${TODAY}&start=20:30`);
+  });
+
+  it('keeps the page and the choice when a later update fails', async () => {
+    fakeApi(answers);
+    openApp('/courts/c1?date=2027-01-11&start=22:00&minutes=120');
+    await screen.findByText('22:00–24:00, Thứ Hai, 11/01/2027');
+
+    const gone = () => refuse(404, 'COURT_NOT_FOUND');
+    fakeApi({ 'GET /courts/c1': gone, 'GET /courts/c1/availability': gone });
+    vi.setSystemTime(toInstant(TODAY, '20:16'));
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true)); // back from another app
+
+    await screen.findByText('Sân này không còn nhận đặt.');
+    screen.getByRole('heading', { name: court.name });
+    screen.getByText('22:00–24:00, Thứ Hai, 11/01/2027');
+  });
+
+  it('says that nothing can be booked on a day', async () => {
     fakeApi({
       ...answers,
       'GET /courts/c1/availability': () =>
@@ -113,8 +148,8 @@ describe('CourtPage', () => {
     });
     openApp('/courts/c1');
 
-    await screen.findByText(/không còn khoảng trống nào đủ 1 giờ/);
-    screen.getByRole('img', { name: 'Không còn giờ trống' });
+    await screen.findByText(/hiện không có giờ nào đặt được/);
+    screen.getByRole('img', { name: 'Không có giờ nào đặt được' });
   });
 
   it('shows the page for unknown addresses when the court is hidden', async () => {

@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router';
+import { ApiError } from '../api/client.ts';
 import type { Court } from '../api/endpoints.ts';
 import { useMe } from '../auth/use-me.ts';
 import { isTooLateToCancel } from '../bookings/booking-rules.ts';
@@ -6,6 +7,7 @@ import { useBook } from '../bookings/use-bookings.ts';
 import { money } from '../lib/money.ts';
 import { fullDate, timeRange, vietnamDate } from '../lib/vietnam-time.ts';
 import { FormError } from '../ui/FormError.tsx';
+import { LoadError } from '../ui/LoadError.tsx';
 import { totalPrice } from './booking-times.ts';
 
 interface Props {
@@ -29,6 +31,15 @@ export function BookingBar({ court, now, chosen }: Props) {
       className="sticky bottom-0 -mx-4 grid gap-3 border-t-2 border-ink bg-white p-4"
     >
       <FormError error={book.error} />
+      {mayBeBooked(book.error) && (
+        <p>
+          Có thể lượt đặt vẫn đã được ghi. Xem{' '}
+          <Link to="/bookings" className="underline">
+            Lượt đặt của tôi
+          </Link>{' '}
+          trước khi đặt lại.
+        </p>
+      )}
       {chosen && (
         <div className="grid items-center gap-x-6 gap-y-3 sm:grid-cols-[1fr_auto]">
           <div>
@@ -65,6 +76,10 @@ export function BookingBar({ court, now, chosen }: Props) {
   );
 }
 
+/** No answer, or a server in trouble: nobody knows if the booking was made. */
+const mayBeBooked = (error: Error | null) =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 const minutesOf = ({ startAt, endAt }: { startAt: Date; endAt: Date }) =>
   (endAt.getTime() - startAt.getTime()) / 60_000;
 
@@ -88,6 +103,9 @@ function BookButton({
         Đăng nhập để đặt sân
       </Link>
     );
+  }
+  if (me.isError) {
+    return <LoadError error={me.error} onRetry={() => me.refetch()} />;
   }
   return (
     <button

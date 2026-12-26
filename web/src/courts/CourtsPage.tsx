@@ -56,7 +56,7 @@ export function CourtsPage() {
       {courts.isError && (
         <LoadError error={courts.error} onRetry={() => courts.refetch()} />
       )}
-      {courts.isSuccess && (
+      {courts.data && (
         <>
           <p role="status" className="mb-3 text-muted">
             {courts.data.meta.total > 0

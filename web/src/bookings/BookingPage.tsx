@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { type Ref, useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
 import { type Booking, getBooking } from '../api/endpoints.ts';
@@ -58,6 +58,7 @@ function BookingDetails({ booking }: { booking: Booking }) {
   const now = useNow(30_000);
   const startAt = new Date(booking.startAt);
   const isMine = me.data?.id === booking.userId;
+  const status = useRef<HTMLElement>(null);
 
   return (
     <div className="grid items-start gap-x-16 gap-y-6 md:grid-cols-2">
@@ -82,9 +83,13 @@ function BookingDetails({ booking }: { booking: Booking }) {
         </p>
       </div>
       <div className="grid gap-5">
-        <Status booking={booking} />
+        <Status ref={status} booking={booking} now={now} />
         {isMine && canCancel(booking, now) && (
-          <CancelButton booking={booking} />
+          <CancelButton
+            booking={booking}
+            // The button is about to disappear, and the focus with it.
+            onCancelled={() => status.current?.focus()}
+          />
         )}
         {isMine &&
           booking.status === 'CONFIRMED' &&
@@ -110,10 +115,18 @@ const PANELS = {
   EXPIRED: 'bg-[#d8e0e6]',
 };
 
-function Status({ booking }: { booking: Booking }) {
-  const { status, expiresAt } = booking;
+function Status({
+  ref,
+  booking,
+  now,
+}: {
+  ref: Ref<HTMLElement>;
+  booking: Booking;
+  now: Date;
+}) {
+  const { status, startAt, expiresAt } = booking;
   return (
-    <section className={`p-5 ${PANELS[status]}`}>
+    <section ref={ref} tabIndex={-1} className={`p-5 ${PANELS[status]}`}>
       {/* Screen readers read it out when it changes. */}
       <div role="status">
         <h2 className="text-2xl">{STATUSES[status].name}</h2>
@@ -136,9 +149,11 @@ function Status({ booking }: { booking: Booking }) {
       {status === 'EXPIRED' && (
         <p className="mt-2">
           Chủ sân không xác nhận trong 10 phút nên chỗ này không còn được giữ.{' '}
-          <Link to={courtAddress(booking)} className="underline">
-            Đặt lại giờ này
-          </Link>
+          {Date.parse(startAt) > now.getTime() && (
+            <Link to={courtAddress(booking)} className="underline">
+              Đặt lại giờ này
+            </Link>
+          )}
         </p>
       )}
     </section>
@@ -161,7 +176,13 @@ function TimeLeft({ until }: { until: Date }) {
   );
 }
 
-function CancelButton({ booking }: { booking: Booking }) {
+function CancelButton({
+  booking,
+  onCancelled,
+}: {
+  booking: Booking;
+  onCancelled: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useCancel(booking);
 
@@ -191,7 +212,7 @@ function CancelButton({ booking }: { booking: Booking }) {
           <button
             type="submit"
             className="button"
-            onClick={() => cancel.mutate()}
+            onClick={() => cancel.mutate(undefined, { onSuccess: onCancelled })}
           >
             Hủy đặt sân
           </button>

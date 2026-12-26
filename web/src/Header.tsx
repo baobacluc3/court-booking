@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation } from 'react-router';
+import { errorMessage } from './api/error-message.ts';
 import { logout } from './api/session.ts';
 import { useMe } from './auth/use-me.ts';
 import { PENDING_BOOKINGS } from './bookings/use-bookings.ts';
@@ -63,6 +64,11 @@ function Account() {
           Đăng xuất
         </button>
       </div>
+      {leave.isError && (
+        <p role="alert" className="order-last w-full text-danger">
+          Chưa đăng xuất được. {errorMessage(leave.error)}
+        </p>
+      )}
     </>
   );
 }

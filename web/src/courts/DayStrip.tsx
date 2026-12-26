@@ -32,12 +32,16 @@ export function DayStrip({ court, date, freeSlots, now, chosen }: Props) {
     width: `${percent(to) - percent(from)}%`,
   });
 
-  const free = freeSlots.map((slot) => ({
-    startAt: new Date(slot.startAt),
-    endAt: new Date(slot.endAt),
-  }));
+  // Without the hours that have passed and those that cannot be booked yet.
+  const last = lastBookableStart(now);
+  const free = freeSlots
+    .map((slot) => ({
+      startAt: new Date(Math.max(Date.parse(slot.startAt), now.getTime())),
+      endAt: new Date(Math.min(Date.parse(slot.endAt), last.getTime())),
+    }))
+    .filter(({ startAt, endAt }) => startAt < endAt);
   const passed = minuteOf(now);
-  const latest = minuteOf(lastBookableStart(now));
+  const latest = minuteOf(last);
   const hours = Array.from({ length: 25 }, (_, hour) => hour).filter(
     (hour) => hour * 60 >= open && hour * 60 <= close,
   );
@@ -50,7 +54,7 @@ export function DayStrip({ court, date, freeSlots, now, chosen }: Props) {
         aria-label={
           free.length > 0
             ? `Giờ trống: ${free.map((slot) => timeRange(slot.startAt, slot.endAt)).join(', ')}`
-            : 'Không còn giờ trống'
+            : 'Không có giờ nào đặt được'
         }
       >
         <div className="hatch relative h-20 sm:h-24">

@@ -47,6 +47,22 @@ describe('LoginPage', () => {
     expect(app.address()).toBe('/login');
   });
 
+  it('finds the user after all when only the question after the login failed', async () => {
+    let calls = 0;
+    fakeApi({
+      ...answers,
+      'GET /users/me': () =>
+        ++calls === 1 ? refuse(500, 'INTERNAL_ERROR') : Response.json(an),
+    });
+    openApp('/login');
+
+    type(/Email/, an.email);
+    type(/Mật khẩu/, 'mat-khau-cua-an');
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    await screen.findByText('Nguyễn Văn An');
+  });
+
   it('shows the demo accounts only in a build that has their password', async () => {
     const requests = fakeApi(answers);
     openApp('/login');

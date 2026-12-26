@@ -155,6 +155,37 @@ describe('BookingBar', () => {
     expect(requests.filter(isBooking)).toHaveLength(1);
   });
 
+  it('sends the visitor to look for it when nobody knows if it was booked', async () => {
+    const offline = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    fakeApi({
+      ...courtApi().answers,
+      'POST /bookings': offline,
+      'GET /bookings/me': offline,
+    });
+    openApp(CHOSEN);
+
+    fireEvent.click(await bookButton());
+
+    const bar = await screen.findByRole('region', { name: 'Bạn đang chọn' });
+    await within(bar).findByText(/Không kết nối được máy chủ/);
+    within(bar).getByText(/Có thể lượt đặt vẫn đã được ghi/);
+    within(bar).getByRole('link', { name: 'Lượt đặt của tôi' });
+  });
+
+  it('can ask again who is logged in', async () => {
+    let answer = () => refuse(403, 'FORBIDDEN'); // a 4xx fails at once
+    fakeApi({ ...courtApi().answers, 'GET /users/me': () => answer() });
+    openApp(CHOSEN);
+
+    const again = await screen.findByRole('button', { name: 'Thử lại' });
+    answer = () => Response.json({ id: 'u1', role: 'USER' });
+    fireEvent.click(again);
+
+    await bookButton();
+  });
+
   it('warns when the owner’s confirmation would be final', async () => {
     fakeApi(courtApi().answers);
     vi.setSystemTime(toInstant('2027-01-11', '16:01'));

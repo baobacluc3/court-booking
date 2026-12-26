@@ -14,5 +14,7 @@ export default defineConfig({
     environment: 'happy-dom',
     // Not e2e/: those tests run in a real browser, with Playwright.
     include: ['src/**/*.spec.{ts,tsx}'],
+    // The same result with and without a web/.env on this computer.
+    env: { VITE_DEMO_PASSWORD: '' },
   },
 });

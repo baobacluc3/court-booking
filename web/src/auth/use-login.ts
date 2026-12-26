@@ -17,12 +17,12 @@ function useAuthMutation<T>(logIn: (input: T) => Promise<void>) {
   return useMutation({
     mutationFn: async (input: T) => {
       await logIn(input);
-      return getMe();
-    },
-    onSuccess: (me) => {
       // Bookings left in memory may belong to somebody who used this tab before.
       queryClient.removeQueries({ queryKey: ['bookings'] });
-      queryClient.setQueryData(['me'], me);
+      return getMe();
     },
+    onSuccess: (me) => queryClient.setQueryData(['me'], me),
+    // The login itself may have worked, and only getMe() failed. Then ask again.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['me'] }),
   });
 }

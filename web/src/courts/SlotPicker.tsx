@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { type Court, getAvailability } from '../api/endpoints.ts';
 import { useNow } from '../lib/use-now.ts';
@@ -21,7 +22,8 @@ export function SlotPicker({ court }: { court: Court }) {
   const now = useNow(30_000);
 
   const dates = bookableDates(now);
-  const date = dates.find((day) => day === params.get('date')) ?? dates[0];
+  const asked = params.get('date');
+  const date = dates.find((day) => day === asked) ?? dates[0];
   const availability = useQuery({
     queryKey: ['courts', court.id, 'availability', date],
     queryFn: () => getAvailability(court.id, date),
@@ -29,9 +31,9 @@ export function SlotPicker({ court }: { court: Court }) {
 
   // A start that somebody else books disappears from the options, and so from the choice.
   const options = startOptions(availability.data?.slots ?? [], now);
-  const option = options.find(
-    ({ startAt }) => vietnamTime(startAt) === params.get('start'),
-  );
+  // The start in the address belongs to the day next to it, never to another day.
+  const start = date === asked ? params.get('start') : null;
+  const option = options.find(({ startAt }) => vietnamTime(startAt) === start);
   const lengths = option ? durations(option.maxMinutes) : [];
   const wanted = Number(params.get('minutes'));
   // The longest that fits, up to what was asked for.
@@ -43,6 +45,7 @@ export function SlotPicker({ court }: { court: Court }) {
 
   const choose = (name: string, value: string) => {
     const next = new URLSearchParams(params);
+    next.set('date', date);
     next.set(name, value);
     setParams(next, { replace: true });
   };
@@ -65,7 +68,7 @@ export function SlotPicker({ court }: { court: Court }) {
           onRetry={() => availability.refetch()}
         />
       )}
-      {availability.isSuccess && (
+      {availability.data && (
         <DayStrip
           court={court}
           date={date}
@@ -74,9 +77,9 @@ export function SlotPicker({ court }: { court: Court }) {
           chosen={chosen}
         />
       )}
-      {availability.isSuccess && options.length === 0 && (
+      {availability.data && options.length === 0 && (
         <p role="status">
-          Ngày này không còn khoảng trống nào đủ 1 giờ. Chọn ngày khác.
+          Ngày này hiện không có giờ nào đặt được. Chọn ngày khác.
         </p>
       )}
       {options.length > 0 && (
@@ -113,10 +116,26 @@ function DateChoice({
   value: string;
   onChange: (date: string) => void;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+
+  // The day in the address may be weeks ahead, outside the visible part of the row.
+  useEffect(() => {
+    const chosen = row.current?.querySelector('label:has(:checked)');
+    if (row.current && chosen) {
+      row.current.scrollLeft +=
+        chosen.getBoundingClientRect().left -
+        row.current.getBoundingClientRect().left -
+        16;
+    }
+  }, []);
+
   return (
     <fieldset className="min-w-0">
       <legend className="mb-2 text-xl font-bold">Chọn ngày</legend>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-3">
+      <div
+        ref={row}
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-3"
+      >
         {dates.map((date, i) => (
           <Choice
             key={date}

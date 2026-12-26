@@ -1,6 +1,7 @@
 import {
   type APIRequestContext,
   expect,
+  type Locator,
   type Page,
   test,
 } from '@playwright/test';
@@ -97,6 +98,34 @@ test('a guest logs in, books and cancels, and the hour is free again', async ({
   await expect(bookButton(page)).toBeEnabled();
 });
 
+test('two fast clicks book once, and Back still leads to the court', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ storageState: loginOf('user1') });
+  const { address } = await findFreeHour(page.request);
+  const answers: number[] = [];
+  page.on('response', (response) => {
+    if (response.request().method() === 'POST') {
+      answers.push(response.status());
+    }
+  });
+  await page.goto(address);
+
+  // Both in one go, before React can disable the button.
+  await bookButton(page).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(status(page, 'Chờ xác nhận')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  expect(answers.toSorted((a, b) => a - b)).toEqual([201, 409]);
+  await page.goBack();
+  await expect(page).toHaveURL(address);
+  await page.goForward();
+  await cancel(page);
+});
+
 test.describe('when the connection breaks', () => {
   test.use({ storageState: loginOf('user2') });
 
@@ -143,4 +172,77 @@ test('the owner confirms, and the page of the customer shows it by itself', asyn
     timeout: 10_000,
   });
   await cancel(customer);
+});
+
+/** Presses Tab until this has the focus, as somebody without a mouse would. */
+async function tabTo(page: Page, target: Locator) {
+  const hasFocus = () =>
+    target.evaluate((element) => element === document.activeElement);
+  for (let presses = 0; presses < 20; presses++) {
+    await page.keyboard.press('Tab');
+    if (await hasFocus()) {
+      return;
+    }
+  }
+  throw new Error('20 times Tab, and it still does not have the focus');
+}
+
+const fitsTheScreen = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <=
+      document.documentElement.clientWidth,
+  );
+
+test.describe('on a phone, 360 pixels wide', () => {
+  test.use({
+    storageState: loginOf('owner1'),
+    viewport: { width: 360, height: 640 },
+  });
+
+  test('books and cancels with the keyboard alone', async ({ page }) => {
+    const { address } = await findFreeHour(page.request);
+    await page.goto(address.split('&start')[0]); // the day is chosen, the hour not yet
+    const group = (name: string) => page.getByRole('group', { name });
+
+    // The day is 5 days ahead, so the row has to scroll to it.
+    await expect(
+      group('Chọn ngày').locator('label:has(:checked)'),
+    ).toBeInViewport({ ratio: 1 });
+    await tabTo(page, group('Giờ bắt đầu').getByRole('radio').first());
+    await page.keyboard.press('Space');
+    await expect(
+      group('Thời lượng').getByRole('radio', { name: '1 giờ', exact: true }),
+    ).toBeChecked();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await tabTo(page, bookButton(page));
+    await page.keyboard.press('Enter');
+
+    await expect(status(page, 'Chờ xác nhận')).toBeVisible();
+    expect(await fitsTheScreen(page)).toBe(true);
+    await tabTo(page, page.getByRole('button', { name: 'Hủy đặt sân' }));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Giữ lại' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+
+    // The button is gone, so the focus went on to the new status.
+    await expect(status(page, 'Đã hủy')).toBeVisible();
+    await expect(
+      page.locator('section', { has: status(page, 'Đã hủy') }),
+    ).toBeFocused();
+  });
+
+  test('no page has to be scrolled sideways', async ({ page }) => {
+    for (const address of ['/', '/bookings', '/manage', '/khong-co']) {
+      await page.goto(address, { waitUntil: 'networkidle' });
+      expect(await fitsTheScreen(page), address).toBe(true);
+    }
+    await page.context().clearCookies();
+    await page.evaluate(() => localStorage.clear());
+    for (const address of ['/login', '/register']) {
+      await page.goto(address, { waitUntil: 'networkidle' });
+      expect(await fitsTheScreen(page), address).toBe(true);
+    }
+  });
 });

@@ -21,15 +21,16 @@ export function CourtPage() {
   if (court.isPending) {
     return <p role="status">Đang tải thông tin sân…</p>;
   }
-  if (court.isError) {
+  // When only an update failed, the page keeps what it has.
+  if (!court.data) {
+    const error = court.error!;
     // 404: hidden or deleted. 400: the id in the address is not an id at all.
     const unknown =
-      court.error instanceof ApiError &&
-      [400, 404].includes(court.error.status);
+      error instanceof ApiError && [400, 404].includes(error.status);
     return unknown ? (
       <NotFoundPage reason="Địa chỉ có thể đã bị gõ sai, hoặc sân này không còn nhận đặt." />
     ) : (
-      <LoadError error={court.error} onRetry={() => court.refetch()} />
+      <LoadError error={error} onRetry={() => court.refetch()} />
     );
   }
 

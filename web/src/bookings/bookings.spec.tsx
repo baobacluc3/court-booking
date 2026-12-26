@@ -144,6 +144,8 @@ describe('BookingPage', () => {
       within(dialog).getByRole('button', { name: 'Hủy đặt sân' }),
     );
     await screen.findByRole('heading', { name: 'Đã hủy' });
+    // The button is gone. The focus went to the status, not to the top of the page.
+    expect(document.activeElement?.textContent).toMatch(/^Đã hủy/);
   });
 
   it('shows the real status when the cancellation is refused', async () => {
@@ -179,6 +181,27 @@ describe('BookingPage', () => {
 
     await screen.findByText(/Chỉ hủy được khi còn ít nhất 2 giờ/);
     expect(screen.queryByRole('button', { name: 'Hủy đặt sân' })).toBeNull();
+  });
+
+  it.each([
+    ['offers the same hours again', 60, 1],
+    ['does not offer hours that have passed', -60, 0],
+  ])('after it expired, %s', async (_name, minutes, links) => {
+    fakeApi({
+      ...answers,
+      'GET /bookings/b1': () =>
+        Response.json({
+          ...booking,
+          status: 'EXPIRED',
+          startAt: inMinutes(minutes),
+        }),
+    });
+    openApp('/bookings/b1');
+
+    await screen.findByRole('heading', { name: 'Đã hết hạn' });
+    expect(
+      screen.queryAllByRole('link', { name: 'Đặt lại giờ này' }),
+    ).toHaveLength(links);
   });
 
   it('offers no cancellation to anybody else, such as the owner', async () => {

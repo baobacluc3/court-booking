@@ -20,6 +20,13 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function errorMessage(error: Error): string {
-  const message = error instanceof ApiError ? MESSAGES[error.code] : undefined;
-  return message ?? 'Máy chủ đang gặp lỗi. Thử lại sau ít phút.';
+  if (error instanceof ApiError && MESSAGES[error.code]) {
+    return MESSAGES[error.code];
+  }
+  // Refused although this page offered it, so the page is out of date. For
+  // example: somebody else has logged in meanwhile, on the Swagger page.
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    return 'Trang này có thể đã cũ. Tải lại trang rồi thử lại.';
+  }
+  return 'Máy chủ đang gặp lỗi. Thử lại sau ít phút.';
 }

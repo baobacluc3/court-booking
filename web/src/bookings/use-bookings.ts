@@ -20,15 +20,18 @@ export function useBook() {
     onSettled: (booking, _error, { courtId }) => {
       refresh(courtId, booking);
       if (booking) {
-        void navigate(`/bookings/${booking.id}`);
+        const page = `/bookings/${booking.id}`;
+        // A fast double click gets here twice. Back must still leave the page.
+        void navigate(page, { replace: window.location.pathname === page });
       }
     },
   });
 }
 
 /**
- * Never sends a booking twice by itself. When it fails, the booking may be there
- * all the same: the answer got lost on the way, or this is the click after that.
+ * When it fails, the booking may be there all the same: the answer got lost on the
+ * way, or this is the click after that. So this looks for it and never sends it
+ * again. (Only after a 401 does api() repeat it: the API had not even read it.)
  */
 async function book(wanted: NewBooking): Promise<Booking> {
   try {
