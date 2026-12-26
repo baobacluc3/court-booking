@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# Playwright: traces and the saved logins of the demo accounts
+test-results

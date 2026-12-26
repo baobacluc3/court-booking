@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'happy-dom',
+    // Not e2e/: those tests run in a real browser, with Playwright.
+    include: ['src/**/*.spec.{ts,tsx}'],
   },
 });
