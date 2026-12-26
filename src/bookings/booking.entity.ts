@@ -3,6 +3,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Exclusion,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -14,11 +15,18 @@ import { User } from '../users/user.entity.js';
 import { BookingStatus } from './booking-status.enum.js';
 
 export const VALID_RANGE_CONSTRAINT = 'bookings_valid_range';
-/** Added by hand in the migration: TypeORM cannot express EXCLUDE constraints. */
+/**
+ * Declared here as well as in the migration: otherwise migration:generate sees
+ * a constraint it does not know and writes a DROP for it.
+ */
 export const NO_OVERLAP_CONSTRAINT = 'bookings_no_overlap';
 
 @Entity('bookings')
 @Check(VALID_RANGE_CONSTRAINT, '"end_at" > "start_at"')
+@Exclusion(
+  NO_OVERLAP_CONSTRAINT,
+  `USING gist (court_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (status IN ('PENDING', 'CONFIRMED'))`,
+)
 export class Booking {
   @PrimaryGeneratedColumn('uuid')
   id: string;
