@@ -9,7 +9,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Queue } from 'bullmq';
 import { In, LessThan, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
-import { isPgError, PgErrorCode } from '../common/database/pg-error.js';
 import type { AuthUser } from '../common/decorators/current-user.decorator.js';
 import type { PaginationQueryDto } from '../common/pagination/pagination.dto.js';
 import { startOfVietnamDay } from '../common/time/vietnam-time.js';
@@ -33,10 +32,8 @@ import {
   freeSlots,
 } from './booking-rules.js';
 import { BookingStatus } from './booking-status.enum.js';
-import { Booking, NO_OVERLAP_CONSTRAINT } from './booking.entity.js';
+import { Booking } from './booking.entity.js';
 import type { CreateBookingDto } from './dto/create-booking.dto.js';
-
-const MAX_DEADLOCK_RETRIES = 2;
 
 @Injectable()
 export class BookingsService {
@@ -60,7 +57,7 @@ export class BookingsService {
     assertWithinOpeningHours(window, court);
 
     const expiresAt = new Date(now.getTime() + PENDING_TTL_MS);
-    const booking = await this.insertWithRetry({
+    const booking = await this.insertIfFree({
       courtId: court.id,
       userId: user.id,
       startAt: dto.startAt,
@@ -278,11 +275,13 @@ export class BookingsService {
   }
 
   /**
-   * The GiST exclusion constraint can deadlock two concurrent inserts into
-   * overlapping ranges (a documented PostgreSQL behaviour), so a real
-   * conflict (23P01) and a deadlock (40P01, retried) need separate handling.
+   * The constraint bookings_no_overlap decides who gets the slot. ON CONFLICT DO
+   * NOTHING makes PostgreSQL look for an overlap before it writes the row, and
+   * wait if another request is booking the same hours right now. A plain INSERT
+   * writes first and looks afterwards, so many of them at once wait for each
+   * other: a deadlock.
    */
-  private async insertWithRetry(data: {
+  private async insertIfFree(data: {
     courtId: string;
     userId: string;
     startAt: Date;
@@ -290,30 +289,20 @@ export class BookingsService {
     totalPrice: number;
     expiresAt: Date;
   }): Promise<Booking> {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await this.bookings.save(this.bookings.create(data));
-      } catch (error) {
-        if (
-          isPgError(
-            error,
-            PgErrorCode.EXCLUSION_VIOLATION,
-            NO_OVERLAP_CONSTRAINT,
-          )
-        ) {
-          throw new ConflictException({
-            code: 'SLOT_TAKEN',
-            message: 'This time slot is already booked',
-          });
-        }
-        if (
-          isPgError(error, PgErrorCode.DEADLOCK_DETECTED) &&
-          attempt < MAX_DEADLOCK_RETRIES
-        ) {
-          continue;
-        }
-        throw error;
-      }
+    const booking = this.bookings.create(data);
+    const { raw } = await this.bookings
+      .createQueryBuilder()
+      .insert()
+      .values(booking)
+      .orIgnore()
+      .execute();
+    // The rows that were written. None: the slot is taken.
+    if ((raw as unknown[]).length === 0) {
+      throw new ConflictException({
+        code: 'SLOT_TAKEN',
+        message: 'This time slot is already booked',
+      });
     }
+    return booking;
   }
 }

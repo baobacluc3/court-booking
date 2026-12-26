@@ -205,7 +205,7 @@ describe('Bookings', () => {
         'SELECT count(*)::int AS count FROM bookings',
       );
       expect(count).toBe(1);
-    }, 60_000);
+    });
   });
 
   describe('GET /courts/:id/availability', () => {

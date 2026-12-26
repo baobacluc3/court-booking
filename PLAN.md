@@ -115,7 +115,7 @@ EXCLUDE USING gist (
 ) WHERE (status IN ('PENDING', 'CONFIRMED'));
 ```
 
-Khi vi phạm, PostgreSQL trả mã `23P01`. Bắt `QueryFailedError`, đọc `driverError.code`, đổi thành `409 SLOT_TAKEN`. Nếu gặp deadlock `40P01` thì thử lại tối đa 2 lần. Index khác chỉ thêm ở phase 6, sau khi đã xem `EXPLAIN ANALYZE`.
+Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`). Không ghi được dòng nào nghĩa là giờ đã có người đặt, trả `409 SLOT_TAKEN`. Không dùng INSERT thường rồi bắt mã `23P01`: nhiều INSERT cùng lúc vào một giờ sẽ chờ lẫn nhau thành deadlock (đã đo, xem DECISIONS.md). Index khác chỉ thêm ở phase 6, sau khi đã xem `EXPLAIN ANALYZE`.
 
 ## 7. API (prefix `/api/v1`)
 

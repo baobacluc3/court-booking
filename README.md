@@ -38,6 +38,7 @@ EXCLUDE USING gist (
 
 - Cùng sân và giao nhau về thời gian thì INSERT sau bị từ chối. API trả `409 SLOT_TAKEN`.
 - Khoảng thời gian là nửa mở `[start, end)`, nên 10:00-11:00 và 11:00-12:00 không trùng nhau.
+- Ghi bằng `INSERT ... ON CONFLICT DO NOTHING` để nhiều người cùng bấm một giờ không làm PostgreSQL deadlock.
 - Booking đã hủy hoặc hết hạn không còn giữ chỗ, nhờ điều kiện `WHERE`.
 - Đúng cả khi chạy nhiều instance, vì luật nằm ở database chứ không nằm trong bộ nhớ của app.
 

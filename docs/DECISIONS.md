@@ -189,9 +189,20 @@
 - **Chọn:** theo đúng bảng mục 7 (`POST /bookings/:id/cancel` chỉ ghi "Người đặt"), kể cả ADMIN cũng nhận 403.
 - **Lý do:** bám sát bảng quyền trong spec thay vì mặc định thêm quyền cho ADMIN; muốn đổi thì chủ repo phải quyết định rõ ràng.
 
-### Mã lỗi 23P01/40P01 và lần đặt sân đồng thời
-- **Chọn:** `23P01` (exclusion violation) → `409 SLOT_TAKEN` ngay; `40P01` (deadlock) → thử lại tối đa 2 lần rồi mới ném lỗi.
-- **Lý do:** PostgreSQL có thể deadlock khi nhiều transaction cùng ghi vào index GiST của các khoảng chồng nhau (hành vi đã biết, không phải lỗi code).
+### Nhiều người cùng đặt một giờ: `ON CONFLICT DO NOTHING`
+- **Vấn đề:** bản đầu dùng INSERT thường, bắt `23P01` để trả `409`, gặp deadlock `40P01` thì thử lại 2 lần. Không bao giờ có hai booking trùng giờ, nhưng đôi khi người thua nhận 500 sau khi chờ rất lâu, và test "20 request đồng thời" thỉnh thoảng đỏ.
+- **Nguyên nhân:** với exclusion constraint, INSERT thường ghi dòng của mình vào index trước rồi mới quét xem có trùng không. Hai request cùng lúc đều thấy dòng của nhau và chờ nhau. PostgreSQL mất khoảng 1 giây mới phát hiện deadlock và hủy một bên; càng đông thì chuỗi này càng dài.
+- **Chọn:** `INSERT ... ON CONFLICT DO NOTHING`. PostgreSQL tìm booking trùng trước khi ghi; có request khác đang đặt dở thì chờ nó xong. Không ghi được dòng nào thì trả `409 SLOT_TAKEN`. Constraint giữ nguyên và vẫn là thứ quyết định.
+- **Loại:** tăng số lần thử lại (chỉ kéo dài thời gian chờ); khóa dòng của sân trước khi INSERT (cũng hết lỗi, nhưng người đặt hai giờ khác nhau trên cùng một sân phải chờ nhau).
+- **Đo được** (image Docker, PostgreSQL 18, Redis, cùng một laptop, 20 request cùng bấm một giờ trống):
+
+| Cách | Số lượt | Lượt có lỗi 500 | Lượt chậm nhất |
+|---|---|---|---|
+| INSERT thường, thử lại 2 lần | 17 | 1 | 59,1 giây |
+| Khóa dòng của sân | 113 | 0 | 0,18 giây |
+| `ON CONFLICT DO NOTHING` | 198 | 0 | 0,13 giây |
+
+- **Nguồn:** [INSERT](https://www.postgresql.org/docs/18/sql-insert.html), và ghi chú đầu file [execIndexing.c](https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/executor/execIndexing.c) của PostgreSQL.
 
 ### Hai controller cùng tiền tố `/courts` ở hai module khác nhau
 - **Vấn đề:** `/courts/:id/availability` và `/courts/:id/bookings` cần dữ liệu booking, còn `/courts` gốc thuộc `CourtsModule`.
@@ -207,6 +218,7 @@
 - **Vấn đề:** test "20 request đồng thời" occasionally timeout khi chạy cùng cả bộ e2e: pool mặc định của `pg` chỉ có 10 kết nối, 20 request cùng lúc phải xếp hàng, kéo dài thời gian giữ lock trên index GiST và làm tăng khả năng deadlock dây chuyền.
 - **Chọn:** `extra: { max: 20 }` trong `databaseOptions`, áp dụng cho cả app chạy thật lẫn test.
 - **Lý do:** đã chạy lại 3 lần liên tiếp toàn bộ e2e sau khi tăng pool, không còn timeout.
+- **Về sau mới rõ:** pool 20 kết nối vẫn còn bị treo, vì nguyên nhân thật là deadlock. Đã sửa ở mục "Nhiều người cùng đặt một giờ".
 
 ## Phase 4: Tự hủy booking quá hạn
 
