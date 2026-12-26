@@ -421,6 +421,9 @@ export interface components {
             id: string;
             /** Format: uuid */
             courtId: string;
+            courtName: string;
+            courtDistrict: string;
+            courtAddress: string;
             /** Format: uuid */
             userId: string;
             /** Format: date-time */
@@ -429,6 +432,11 @@ export interface components {
             endAt: string;
             /** @enum {string} */
             status: "PENDING" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
+            /**
+             * Format: date-time
+             * @description When a PENDING booking stops holding its slot
+             */
+            expiresAt: string | null;
             /** @description VND */
             totalPrice: number;
             /** Format: date-time */

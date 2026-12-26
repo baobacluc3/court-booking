@@ -10,6 +10,15 @@ export class BookingResponseDto {
   @ApiProperty({ format: 'uuid' })
   courtId: string;
 
+  @ApiProperty()
+  courtName: string;
+
+  @ApiProperty()
+  courtDistrict: string;
+
+  @ApiProperty()
+  courtAddress: string;
+
   @ApiProperty({ format: 'uuid' })
   userId: string;
 
@@ -22,20 +31,32 @@ export class BookingResponseDto {
   @ApiProperty({ enum: BookingStatus })
   status: BookingStatus;
 
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When a PENDING booking stops holding its slot',
+  })
+  expiresAt: Date | null;
+
   @ApiProperty({ description: 'VND' })
   totalPrice: number;
 
   @ApiProperty()
   createdAt: Date;
 
+  /** The booking must come with its court. */
   static from(booking: Booking): BookingResponseDto {
     const dto = new BookingResponseDto();
     dto.id = booking.id;
     dto.courtId = booking.courtId;
+    dto.courtName = booking.court.name;
+    dto.courtDistrict = booking.court.district;
+    dto.courtAddress = booking.court.address;
     dto.userId = booking.userId;
     dto.startAt = booking.startAt;
     dto.endAt = booking.endAt;
     dto.status = booking.status;
+    dto.expiresAt = booking.expiresAt;
     dto.totalPrice = booking.totalPrice;
     dto.createdAt = booking.createdAt;
     return dto;

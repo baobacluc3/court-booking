@@ -66,7 +66,7 @@ export class BookingsService {
       expiresAt,
     });
     this.scheduleExpiry(booking.id, expiresAt);
-    return booking;
+    return this.findOrThrow(booking.id);
   }
 
   /** One page of the caller's own bookings, newest first. */
@@ -76,6 +76,7 @@ export class BookingsService {
   ): Promise<[Booking[], number]> {
     return this.bookings.findAndCount({
       where: { userId: user.id },
+      relations: { court: true },
       order: { createdAt: 'desc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -91,6 +92,7 @@ export class BookingsService {
     await this.courts.findManaged(user, courtId);
     return this.bookings.findAndCount({
       where: { courtId },
+      relations: { court: true },
       order: { startAt: 'asc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -127,13 +129,7 @@ export class BookingsService {
 
   /** The booker, the court's owner, or ADMIN may view a booking. */
   async findForViewer(user: AuthUser, id: string): Promise<Booking> {
-    const booking = await this.bookings.findOne({
-      where: { id },
-      relations: { court: true },
-    });
-    if (!booking) {
-      throw this.notFound();
-    }
+    const booking = await this.findOrThrow(id);
     const isBooker = booking.userId === user.id;
     const isCourtOwner = booking.court.ownerId === user.id;
     if (!isBooker && !isCourtOwner && user.role !== Role.ADMIN) {
@@ -189,7 +185,10 @@ export class BookingsService {
         { bookingId: id, status: PaymentStatus.SUCCEEDED },
         { status: PaymentStatus.REFUND_REQUIRED },
       );
-      return manager.findOneByOrFail(Booking, { id });
+      return manager.findOneOrFail(Booking, {
+        where: { id },
+        relations: { court: true },
+      });
     });
   }
 
@@ -259,8 +258,12 @@ export class BookingsService {
       });
   }
 
+  /** The booking with its court. */
   async findOrThrow(id: string): Promise<Booking> {
-    const booking = await this.bookings.findOneBy({ id });
+    const booking = await this.bookings.findOne({
+      where: { id },
+      relations: { court: true },
+    });
     if (!booking) {
       throw this.notFound();
     }

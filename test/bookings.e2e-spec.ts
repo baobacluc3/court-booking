@@ -120,13 +120,20 @@ describe('Bookings', () => {
       expect(res.body).toEqual({
         id: expect.any(String),
         courtId: court.id,
+        courtName: COURT.name,
+        courtDistrict: COURT.district,
+        courtAddress: COURT.address,
         userId: user.id,
         startAt: window.startAt,
         endAt: window.endAt,
         status: 'PENDING',
+        expiresAt: expect.any(String),
         totalPrice: 100_000,
         createdAt: expect.any(String),
       });
+      const { createdAt, expiresAt } = res.body as Record<string, string>;
+      const heldFor = Date.parse(expiresAt) - Date.parse(createdAt);
+      expect(heldFor / 60_000).toBeCloseTo(10, 1);
     });
 
     it('answers 401 without a token', async () => {
