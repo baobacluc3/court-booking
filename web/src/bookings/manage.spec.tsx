@@ -83,6 +83,52 @@ describe('ManagePage', () => {
     expect(document.title).toBe('(1) Chờ xác nhận | Đặt sân');
   });
 
+  it('does not let a double click confirm the next booking too', async () => {
+    const { state, answers } = ownerApi();
+    const requests = fakeApi({
+      ...answers,
+      'POST /bookings/b1/confirm': () => {
+        state.waiting = [other];
+        return Response.json({ ...booking, status: 'CONFIRMED' });
+      },
+      'POST /bookings/b2/confirm': () =>
+        Response.json({ ...other, status: 'CONFIRMED' }),
+    });
+    openApp('/manage');
+    await confirmFirst();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'Nguyễn Văn An' }),
+      ).toBeNull(),
+    );
+
+    // The next row has moved up to where the second click lands.
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }), {
+      detail: 2,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(1);
+  });
+
+  it('takes one confirmation at a time, so that no refusal goes unseen', async () => {
+    fakeApi({
+      ...ownerApi().answers,
+      'POST /bookings/b1/confirm': () => new Promise(() => {}), // no answer yet
+    });
+    openApp('/manage');
+
+    await confirmFirst();
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole<HTMLButtonElement>('button', { name: 'Xác nhận' })
+          .map(({ disabled }) => disabled),
+      ).toEqual([true, true]),
+    );
+  });
+
   it('says that a booking does not wait any more', async () => {
     const { state, answers } = ownerApi();
     fakeApi({
@@ -98,7 +144,26 @@ describe('ManagePage', () => {
 
     await screen.findByText('Lượt đặt này không còn chờ xác nhận.');
     await screen.findByText(/Không có lượt đặt nào đang chờ/);
+    expect(screen.queryByRole('link', { name: 'Xem lượt đặt' })).toBeNull();
     expect(document.title).toBe('Chờ xác nhận | Đặt sân');
+  });
+
+  it('shows where to look when the answer got lost', async () => {
+    const { state, answers } = ownerApi();
+    fakeApi({
+      ...answers,
+      'POST /bookings/b1/confirm': () => {
+        state.waiting = [other]; // the API has confirmed it
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    openApp('/manage');
+
+    await confirmFirst();
+
+    await screen.findByText(/Có thể lượt đặt này đã được xác nhận rồi/);
+    const link = screen.getByRole('link', { name: 'Xem lượt đặt' });
+    expect(link.getAttribute('href')).toBe('/bookings/b1');
   });
 
   it('finds new bookings by itself, also in a hidden tab', async () => {
@@ -140,6 +205,7 @@ describe('ManagePage', () => {
     openApp('/manage');
 
     await screen.findByRole('heading', { name: 'Trang này dành cho chủ sân' });
+    expect(document.title).toBe('Trang này dành cho chủ sân | Đặt sân');
     expect(screen.queryByRole('link', { name: /Chờ xác nhận/ })).toBeNull();
     expect(requests.some(({ url }) => url.includes('pending'))).toBe(false);
   });

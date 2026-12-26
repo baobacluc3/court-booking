@@ -1,4 +1,4 @@
-import { ApiError, send } from './client.ts';
+import { ApiError, mayHaveWorked, send } from './client.ts';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -75,5 +75,18 @@ describe('send', () => {
       status: 0,
       code: 'NETWORK_ERROR',
     });
+  });
+});
+
+describe('mayHaveWorked', () => {
+  const after = (status: number) =>
+    mayHaveWorked(new ApiError(status, 'ANY_CODE', 'In English'));
+
+  it('is true without an answer, and for a server in trouble', () => {
+    expect([0, 500, 502].map(after)).toEqual([true, true, true]);
+  });
+
+  it('is false when the API has refused', () => {
+    expect([400, 401, 409].map(after)).toEqual([false, false, false]);
   });
 });

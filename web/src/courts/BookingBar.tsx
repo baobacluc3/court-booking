@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router';
-import { ApiError } from '../api/client.ts';
+import { mayHaveWorked } from '../api/client.ts';
 import type { Court } from '../api/endpoints.ts';
 import { useMe } from '../auth/use-me.ts';
 import { isTooLateToCancel } from '../bookings/booking-rules.ts';
@@ -31,9 +31,9 @@ export function BookingBar({ court, now, chosen }: Props) {
       className="sticky bottom-0 -mx-4 grid gap-3 border-t-2 border-ink bg-white p-4"
     >
       <FormError error={book.error} />
-      {mayBeBooked(book.error) && (
+      {mayHaveWorked(book.error) && (
         <p>
-          Có thể lượt đặt vẫn đã được ghi. Xem{' '}
+          Có thể bạn đã đặt được giờ này rồi. Xem{' '}
           <Link to="/bookings" className="underline">
             Lượt đặt của tôi
           </Link>{' '}
@@ -75,10 +75,6 @@ export function BookingBar({ court, now, chosen }: Props) {
     </section>
   );
 }
-
-/** No answer, or a server in trouble: nobody knows if the booking was made. */
-const mayBeBooked = (error: Error | null) =>
-  error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
 const minutesOf = ({ startAt, endAt }: { startAt: Date; endAt: Date }) =>
   (endAt.getTime() - startAt.getTime()) / 60_000;

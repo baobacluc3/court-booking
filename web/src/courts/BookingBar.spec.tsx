@@ -170,7 +170,7 @@ describe('BookingBar', () => {
 
     const bar = await screen.findByRole('region', { name: 'Bạn đang chọn' });
     await within(bar).findByText(/Không kết nối được máy chủ/);
-    within(bar).getByText(/Có thể lượt đặt vẫn đã được ghi/);
+    within(bar).getByText(/Có thể bạn đã đặt được giờ này rồi/);
     within(bar).getByRole('link', { name: 'Lượt đặt của tôi' });
   });
 

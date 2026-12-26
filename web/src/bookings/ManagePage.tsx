@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { mayHaveWorked } from '../api/client.ts';
 import type { Booking } from '../api/endpoints.ts';
 import { money } from '../lib/money.ts';
 import { useNow } from '../lib/use-now.ts';
@@ -31,9 +32,7 @@ export function ManagePage() {
         <LoadError error={pending.error} onRetry={() => pending.refetch()} />
       )}
       {pending.data && count === 0 && (
-        <p>
-          Không có lượt đặt nào đang chờ. Có lượt mới thì trang này tự hiện.
-        </p>
+        <p>Không có lượt đặt nào đang chờ. Lượt mới sẽ tự hiện ở đây.</p>
       )}
       <ul className="grid gap-1">
         {pending.data?.data.map((booking) => (
@@ -41,8 +40,9 @@ export function ManagePage() {
             key={booking.id}
             booking={booking}
             now={now}
-            // Also after the answer, until the list without it has arrived.
-            disabled={confirm.variables?.id === booking.id && !confirm.isError}
+            // One at a time: the message below is about the last one only. And
+            // not again after that, until the list without it has arrived.
+            disabled={confirm.isPending || confirm.data?.id === booking.id}
             onConfirm={() => confirm.mutate(booking)}
           />
         ))}
@@ -50,8 +50,14 @@ export function ManagePage() {
       {/* At the bottom of the screen: in sight, whichever button was pressed. */}
       <div className="sticky bottom-0 -mx-4 mt-6">
         {confirm.isError && (
-          <div className={MESSAGE}>
+          <div className={`grid gap-3 ${MESSAGE}`}>
             <FormError error={confirm.error} />
+            {mayHaveWorked(confirm.error) && (
+              <p>
+                Có thể lượt đặt này đã được xác nhận rồi.{' '}
+                <LinkTo booking={confirm.variables} />
+              </p>
+            )}
           </div>
         )}
         <div role="status">
@@ -73,11 +79,16 @@ function Confirmed({ booking }: { booking: Booking }) {
   return (
     <p className={MESSAGE}>
       Đã xác nhận {hoursOf(booking)}, {dateOf(booking)} cho{' '}
-      {booking.customerName}.{' '}
-      <Link to={`/bookings/${booking.id}`} className="underline">
-        Xem lượt đặt
-      </Link>
+      {booking.customerName}. <LinkTo booking={booking} />
     </p>
+  );
+}
+
+function LinkTo({ booking }: { booking: Booking }) {
+  return (
+    <Link to={`/bookings/${booking.id}`} className="underline">
+      Xem lượt đặt
+    </Link>
   );
 }
 
@@ -117,7 +128,13 @@ function PendingRow({
         type="button"
         className="button col-span-full sm:col-auto"
         disabled={disabled}
-        onClick={onConfirm}
+        onClick={(event) => {
+          // Not for the second click of a double click: the row is gone by then,
+          // and the next one has moved up to where the pointer is.
+          if (event.detail < 2) {
+            onConfirm();
+          }
+        }}
       >
         Xác nhận
       </button>

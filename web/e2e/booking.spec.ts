@@ -174,6 +174,43 @@ test('the owner confirms, and the page of the customer shows it by itself', asyn
   await cancel(customer);
 });
 
+test('a double click confirms one booking, not the next one too', async ({
+  browser,
+}) => {
+  const customer = await browser.newPage({ storageState: loginOf('user1') });
+  const owner = await browser.newPage({ storageState: loginOf('owner1') });
+  const booked: { page: string; start: string }[] = [];
+  for (let i = 0; i < 2; i++) {
+    const { address, start } = await findFreeHour(customer.request);
+    await customer.goto(address);
+    await bookButton(customer).click();
+    await expect(status(customer, 'Chờ xác nhận')).toBeVisible();
+    booked.push({ page: customer.url(), start });
+  }
+  let confirmations = 0;
+  owner.on('request', (request) => {
+    if (request.url().endsWith('/confirm')) {
+      confirmations++;
+    }
+  });
+  await owner.goto('/manage');
+
+  // The clicks are 200 ms apart. By the second one, the next row has moved up.
+  await owner
+    .getByRole('listitem')
+    .filter({ hasText: `${booked[0].start}–` })
+    .getByRole('button', { name: 'Xác nhận' })
+    .dblclick({ delay: 100 });
+
+  await expect(owner.getByText(/^Đã xác nhận/)).toBeVisible();
+  await owner.waitForLoadState('networkidle');
+  expect(confirmations).toBe(1);
+  for (const { page } of booked) {
+    await customer.goto(page);
+    await cancel(customer);
+  }
+});
+
 /** Presses Tab until this has the focus, as somebody without a mouse would. */
 async function tabTo(page: Page, target: Locator) {
   const hasFocus = () =>
@@ -233,14 +270,33 @@ test.describe('on a phone, 360 pixels wide', () => {
     ).toBeFocused();
   });
 
-  test('no page has to be scrolled sideways', async ({ page }) => {
-    for (const address of ['/', '/bookings', '/manage', '/khong-co']) {
+  test('no page has to be scrolled sideways, however long the names are', async ({
+    page,
+  }) => {
+    const { address: court } = await findFreeHour(page.request);
+    await page.goto(court);
+    await bookButton(page).click();
+    await expect(status(page, 'Chờ xác nhận')).toBeVisible();
+    const booking = page.url();
+    await page.route('**/api/v1/**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /"(name|fullName|courtName|customerName)":"[^"]*"/g,
+        `"$1":"${'W'.repeat(100)}"`,
+      );
+      await route.fulfill({ response, body });
+    });
+    for (const address of ['/', court, booking, '/bookings', '/manage']) {
       await page.goto(address, { waitUntil: 'networkidle' });
+      await expect(page.getByText('W'.repeat(100)).first()).toBeVisible();
       expect(await fitsTheScreen(page), address).toBe(true);
     }
+    await page.goto(booking);
+    await cancel(page);
+
     await page.context().clearCookies();
     await page.evaluate(() => localStorage.clear());
-    for (const address of ['/login', '/register']) {
+    for (const address of ['/login', '/register', '/khong-co']) {
       await page.goto(address, { waitUntil: 'networkidle' });
       expect(await fitsTheScreen(page), address).toBe(true);
     }

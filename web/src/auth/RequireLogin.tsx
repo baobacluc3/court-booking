@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import type { User } from '../api/endpoints.ts';
+import { usePageTitle } from '../lib/use-page-title.ts';
 import { LoadError } from '../ui/LoadError.tsx';
 import { useMe } from './use-me.ts';
 
@@ -22,15 +23,19 @@ export function RequireLogin({ roles }: { roles?: User['role'][] }) {
     return <Navigate to="/login" replace state={{ from }} />;
   }
   if (roles && !roles.includes(me.data.role)) {
-    return (
-      <>
-        <h1>Trang này dành cho chủ sân</h1>
-        <p className="mt-2">
-          Bạn đang đăng nhập bằng {me.data.email}, tài khoản này không quản lý
-          sân nào.
-        </p>
-      </>
-    );
+    return <OwnersOnly email={me.data.email} />;
   }
   return <Outlet />;
+}
+
+function OwnersOnly({ email }: { email: string }) {
+  usePageTitle('Trang này dành cho chủ sân');
+  return (
+    <>
+      <h1>Trang này dành cho chủ sân</h1>
+      <p className="mt-2">
+        Bạn đang đăng nhập bằng {email}, tài khoản này không quản lý sân nào.
+      </p>
+    </>
+  );
 }

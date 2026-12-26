@@ -20,6 +20,10 @@ export class ApiError extends Error {
   }
 }
 
+/** No answer, or a server in trouble: nobody knows if the request did its work. */
+export const mayHaveWorked = (error: Error | null) =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 /** One request to /api/v1. Returns the JSON body, or throws an ApiError. */
 export async function send<T>(
   method: Method,
