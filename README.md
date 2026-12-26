@@ -20,7 +20,7 @@ Tài khoản thử: `user1@example.com` (USER) và `owner1@example.com` (OWNER).
 3. `GET /courts/{id}/availability` với `date` là ngày mai để xem giờ trống.
 4. `POST /bookings` với `courtId` và giờ trong khoảng trống, dài 1 đến 4 giờ. Giờ gửi lên là UTC: 10:00 ở Việt Nam là `03:00:00.000Z`. Ngày mẫu có sẵn trên Swagger đã qua, phải sửa lại.
 5. Gửi lại đúng request đó: nhận `409 SLOT_TAKEN`.
-6. Đăng nhập bằng `owner1@example.com` hoặc `owner2@example.com` (tùy sân của ai) và gọi `POST /bookings/{id}/confirm` trong vòng 10 phút. Muốn thử thanh toán thay cho bước này thì xem mục [Thanh toán](#thanh-toán-giả-lập).
+6. Đăng nhập bằng `owner1@example.com` hoặc `owner2@example.com` (tùy sân của ai) và gọi `POST /bookings/{id}/confirm` trong vòng 10 phút. Trang này và web dùng chung cookie đăng nhập, nên đang mở web bằng tài khoản khác thì mở Swagger ở cửa sổ ẩn danh. Muốn thử thanh toán thay cho bước này thì xem mục [Thanh toán](#thanh-toán-giả-lập).
 
 ## Bài toán đặt trùng và cách giải
 
@@ -146,7 +146,7 @@ Test trên trình duyệt thật (Playwright) cần Google Chrome, API đang ch�
 npm run e2e --prefix web
 ```
 
-Đổi `SEED_DEMO_PASSWORD` thì đặt biến đó cho cả lệnh này. API chạy ở địa chỉ khác thì đặt `BASE_URL`.
+Đổi `SEED_DEMO_PASSWORD` thì đặt biến đó cho cả lệnh này. API chạy ở địa chỉ khác thì đặt `BASE_URL`. Mỗi lần chạy đăng nhập 6 lần, mà API chỉ cho 10 lần mỗi phút, nên muốn chạy lại thì chờ một phút.
 
 ## Biến môi trường
 

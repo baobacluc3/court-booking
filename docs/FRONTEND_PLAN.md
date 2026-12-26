@@ -52,7 +52,7 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 - [x] API: cookie, guard và chống CSRF như mục 4. Trong `test/auth.e2e-spec.ts` chỉ đổi cách lấy và gửi token, giữ nguyên các điều đang kiểm tra. Sửa DECISIONS.md và các bước Swagger trong README.
 - [x] Web: đăng ký, đăng nhập, đăng xuất. Đăng nhập xong quay lại đúng sân, ngày và giờ đang chọn.
 - [x] Nút điền sẵn tài khoản demo USER và OWNER. Mật khẩu lấy từ biến `VITE_DEMO_PASSWORD` lúc build, không có biến thì ẩn nút.
-- [x] Playwright chạy với `AuthService` và PostgreSQL thật, trên database riêng vì e2e của API xóa schema mỗi lần chạy. Đăng nhập một lần rồi dùng lại phiên, vì login giới hạn 10 lần mỗi phút.
+- [x] Playwright chạy với `AuthService` và PostgreSQL thật, trên database dev. Không dùng database của e2e API, vì e2e đó xóa schema mỗi lần chạy. Đăng nhập một lần rồi dùng lại phiên, vì login giới hạn 10 lần mỗi phút.
 
 **Xong khi** Playwright có: ba tab cùng hết hạn access token → cả ba vẫn đăng nhập; đăng xuất một tab → tab khác ra theo; POST từ origin khác → 403 và dữ liệu không đổi. F5 đúng lúc đang refresh thì đo và ghi kết quả vào DECISIONS.md.
 **Tự kiểm tra:** Có XSS thì cookie `httpOnly` chặn được gì và không chặn được gì? Đã có `SameSite=Strict`, vì sao vẫn kiểm tra CSRF?

@@ -22,7 +22,6 @@ Giá xem ngày 2026-12-25: gói Free có $5 usage mỗi tháng, không cần th�
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `10` (mặc định 0: app bị tắt ngay, không kịp đóng kết nối) |
 | `SEED_ADMIN_PASSWORD` | Mật khẩu mạnh, **không công khai**, chỉ cần cho lần deploy đầu |
 | `SEED_DEMO_PASSWORD` | Mật khẩu của tài khoản demo, sẽ ghi trong README. Đừng dùng lại mật khẩu ở nơi khác |
-
 | `VITE_DEMO_PASSWORD` | Không bắt buộc. Cùng giá trị với `SEED_DEMO_PASSWORD` thì trang đăng nhập có nút dùng thử. Biến này dùng lúc build nên phải giữ lại, và ai cũng đọc được nó trong file JS |
 
 App không khởi động nếu dùng khóa mẫu trong `.env.example` hoặc CI, vì repo công khai nên ai cũng biết chúng.

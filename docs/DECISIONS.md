@@ -477,7 +477,8 @@
 
 ### Đặt lỗi thì đi tìm, không gửi lại
 - **Vấn đề:** mất mạng sau khi server đã ghi booking nhưng trước khi câu trả lời về tới. Khách thấy lỗi, bấm lại thì nhận `409 SLOT_TAKEN` do chính lượt đặt của mình.
-- **Chọn:** `POST /bookings` không bao giờ tự gửi lại. Gặp bất kỳ lỗi nào thì xem `GET /bookings/me`: có lượt đặt đúng sân, đúng giờ và còn hiệu lực thì mở luôn lượt đó, không có mới báo lỗi. Bấm lại vì thế cũng an toàn.
+- **Chọn:** đặt lỗi thì không gửi lại mà xem `GET /bookings/me`: có lượt đặt đúng sân, đúng giờ và còn hiệu lực thì mở luôn lượt đó, không có mới báo lỗi. Ngoại lệ duy nhất là 401 do access token hết hạn: refresh xong thì gửi lại, an toàn vì API từ chối trước khi ghi gì.
+- **Mất mạng hẳn** thì lần tìm này cũng không tới nơi. Web nói rõ có thể đã đặt được và dẫn tới "Lượt đặt của tôi", không đoán.
 - **Loại:** idempotency key: thêm header, cột và luật mới ở API, trong khi constraint chống trùng giờ đã làm cho request thứ hai không thể tạo thêm booking.
 - **Đã thử:** Playwright cho request tới server rồi cắt câu trả lời: web mở đúng lượt đặt và chỉ có một request được gửi.
 
@@ -486,7 +487,7 @@
 - **Chọn:** báo "Giờ này vừa có người đặt" ngay tại thanh đặt sân và tải lại giờ trống. Thông báo ở lại dù giờ đang chọn đã biến mất, và mất đi khi khách chọn giờ khác.
 
 ### Đếm ngược chỉ để nhìn, trạng thái do server quyết
-- **Vấn đề:** đồng hồ của khách có thể lệch, và job hết hạn có thể chạy trễ khoảng một phút khi Redis có sự cố.
+- **Vấn đề:** đồng hồ của khách có thể lệch, còn job hết hạn có thể trễ khoảng một phút nếu mất delayed job, và trễ tới khi Redis chạy lại nếu Redis chết.
 - **Chọn:** về 0 thì hiện "đang cập nhật". Chỉ ghi "Đã hết hạn" khi API trả `EXPIRED`. Khi còn PENDING, trang hỏi lại API mỗi 5 giây; đổi trạng thái rồi thì thôi.
 - **Hạn chế:** đồng hồ máy khách lệch bao nhiêu thì số đếm ngược lệch bấy nhiêu. Trạng thái vẫn đúng.
 
@@ -497,7 +498,16 @@
 
 ### Hỏi lại trước khi hủy bằng `<dialog>` của HTML
 - **Lý do:** trình duyệt lo sẵn việc giữ focus trong hộp thoại, phím Esc và trả focus về nút cũ. Nút đứng đầu là "Giữ lại", nên bấm Enter nhầm không làm mất lượt đặt.
+- Hủy xong thì nút cũ biến mất, nên web tự đưa focus sang khung trạng thái. Nếu không, người dùng bàn phím bị đưa về đầu trang.
 - Hủy bị từ chối thì tải lại trạng thái: có thể lần bấm trước đã hủy xong mà câu trả lời không về tới.
+
+### Giờ trong địa chỉ luôn đi kèm ngày
+- **Vấn đề:** ngày và giờ đang chọn nằm trong địa chỉ trang. Mở lại một địa chỉ cũ thì ngày đã qua, trang chuyển sang hôm nay mà vẫn giữ giờ cũ: bấm "Đặt sân" là đặt nhầm ngày.
+- **Chọn:** giờ chỉ có hiệu lực khi ngày trong địa chỉ đúng là ngày đang hiện. Chọn giờ thì ghi luôn cả ngày vào địa chỉ.
+
+### Lỗi thì trang vẫn còn
+- Cập nhật nền bị lỗi (mất sóng, server khởi động lại): giữ dữ liệu đang có và báo lỗi, không thay cả trang bằng thông báo lỗi.
+- Một component ném lỗi thì React gỡ cả trang, chỉ còn màn hình trắng. `ErrorBoundary` bắt lỗi đó và hiện đường về trang tìm sân. Đây là class duy nhất trong web, vì React chưa có hook làm được việc này.
 
 ## Web, phase W4: Chủ sân xác nhận
 
@@ -511,7 +521,7 @@
 - **Chọn:** hỏi lại mỗi 15 giây, kể cả khi tab đang ẩn. Số lượt chờ hiện trên đầu trang và trên tiêu đề tab.
 - **Lý do:** chậm 15 giây trong 10 phút giữ chỗ là chấp nhận được. Không phải giữ kết nối, không phải lo kết nối lại, và chạy được với nhiều instance mà không cần chia sẻ sự kiện giữa chúng.
 - **Hạn chế:** trình duyệt có thể giãn đồng hồ của tab ẩn lâu ([Chrome](https://developer.chrome.com/blog/timer-throttling-in-chrome-88) còn mỗi phút một lần). Đóng tab thì không có thông báo nào.
-- Hỏi lại mà lỗi thì trang báo lỗi và vẫn giữ danh sách cũ. Im lặng thì chủ sân tưởng là chưa có ai đặt.
+- Hỏi lại mà lỗi thì trang phải báo. Im lặng thì chủ sân tưởng là chưa có ai đặt.
 
 ### Chủ sân bị hạ quyền không xác nhận được nữa
 - **Vấn đề:** `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu, nên người đã bị hạ xuống USER vẫn xác nhận được booking trên sân cũ. Trái với quyết định "Đổi role" ở phase 2.
