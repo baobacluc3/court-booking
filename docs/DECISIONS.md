@@ -307,6 +307,11 @@
 - **Chọn:** xóa dòng đó, và khai báo constraint bằng `@Exclusion` trong `Booking`. Chạy lại `migration:generate` thì báo không còn khác biệt.
 - **Bài học:** luôn đọc migration tự sinh trước khi chạy.
 
+### Từ chối khóa mẫu khi chạy production
+- **Vấn đề:** repo công khai, mà `JWT_SECRET` trong `.env.example` đủ 32 ký tự nên production vẫn nhận. Ai cũng tự ký được token ADMIN.
+- **Chọn:** khóa bắt đầu bằng `dev-only-`, `ci-only-`, `e2e-only-` thì app không khởi động khi `NODE_ENV=production`. Job `docker` của CI tạo khóa ngẫu nhiên.
+- **Loại:** chỉ nhắc trong tài liệu: quên là mất toàn bộ phân quyền mà không có dấu hiệu gì.
+
 ## Phase 7: Deploy
 
 ### Nơi deploy

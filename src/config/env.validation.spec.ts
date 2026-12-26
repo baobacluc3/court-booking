@@ -38,6 +38,29 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...valid, [name]: value })).toThrow(name);
   });
 
+  describe.each(['JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET'])(
+    'a %s published in this repo',
+    (name) => {
+      it.each([
+        'dev-only-secret-do-not-use-in-production',
+        'ci-only-secret-0123456789-0123456789',
+        'e2e-only-secret-0123456789-0123456789',
+      ])('is rejected in production only: %s', (key) => {
+        const config = { ...valid, [name]: key };
+        expect(() => validateEnv(config)).not.toThrow();
+        expect(() =>
+          validateEnv({ ...config, NODE_ENV: 'production' }),
+        ).toThrow(name);
+      });
+    },
+  );
+
+  it('accepts a private key in production', () => {
+    expect(() =>
+      validateEnv({ ...valid, NODE_ENV: 'production' }),
+    ).not.toThrow();
+  });
+
   it('does not put values in the error message', () => {
     expect(() =>
       validateEnv({ ...valid, DATABASE_URL: 'mysql://user:secret@host/db' }),

@@ -23,6 +23,8 @@ Giá xem ngày 2026-12-25: gói Free có $5 usage mỗi tháng, không cần th�
 | `SEED_ADMIN_PASSWORD` | Mật khẩu mạnh, **không công khai**, chỉ cần cho lần deploy đầu |
 | `SEED_DEMO_PASSWORD` | Mật khẩu của tài khoản demo, sẽ ghi trong README. Đừng dùng lại mật khẩu ở nơi khác |
 
+App không khởi động nếu dùng khóa mẫu trong `.env.example` hoặc CI, vì repo công khai nên ai cũng biết chúng.
+
 `Postgres` và `Redis` là tên hai service; đổi tên thì sửa theo. `PORT` do Railway cấp, `NODE_ENV=production` có sẵn trong image.
 
 ## 3. Cài đặt của service app

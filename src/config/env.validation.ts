@@ -53,6 +53,12 @@ export class EnvironmentVariables {
   CLIENT_IP_HEADER?: string;
 }
 
+/**
+ * The keys written in this repo (.env.example, CI, tests) all start like this.
+ * The repo is public, so everyone knows them.
+ */
+const PUBLISHED_KEY = /^(dev|ci|e2e)-only-/;
+
 /** Throws when a variable is missing or wrong, so the app does not start. */
 export function validateEnv(
   config: Record<string, unknown>,
@@ -66,6 +72,15 @@ export function validateEnv(
       Object.values(error.constraints ?? {}),
     );
     throw new Error(`Invalid environment variables: ${messages.join('; ')}`);
+  }
+  if (env.NODE_ENV === 'production') {
+    for (const name of ['JWT_SECRET', 'PAYMENT_WEBHOOK_SECRET'] as const) {
+      if (PUBLISHED_KEY.test(env[name])) {
+        throw new Error(
+          `${name} is an example key from the public repo. Use a random one: openssl rand -base64 48`,
+        );
+      }
+    }
   }
   return env;
 }

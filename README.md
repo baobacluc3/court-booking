@@ -101,7 +101,7 @@ Test e2e cần PostgreSQL và Redis đang chạy, dùng database riêng (`TEST_D
 
 ## Biến môi trường
 
-Thiếu hoặc sai một biến thì app không khởi động.
+Thiếu hoặc sai một biến thì app không khởi động. Khi `NODE_ENV=production`, hai khóa mẫu trong `.env.example` cũng bị từ chối.
 
 | Biến | Ý nghĩa |
 |---|---|

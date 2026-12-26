@@ -91,14 +91,16 @@ jobs:
       PORT: 3000
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/court_booking
       REDIS_URL: redis://localhost:6379/0
-      JWT_SECRET: ci-only-secret-0123456789-0123456789
-      PAYMENT_WEBHOOK_SECRET: ci-only-webhook-secret-0123456789
       SEED_ADMIN_PASSWORD: ci-admin-password
       SEED_DEMO_PASSWORD: ci-demo-password
 
     steps:
       - uses: actions/checkout@v6
       - run: docker build -t court-booking .
+      - name: Random keys, because production refuses the ones written in this repo
+        run: |
+          echo "JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
+          echo "PAYMENT_WEBHOOK_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
       - name: The image does not run as root
         run: test "$(docker run --rm court-booking id -u)" != 0
       - name: Migrate and seed, twice to prove it can be repeated
