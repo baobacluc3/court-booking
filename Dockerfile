@@ -13,12 +13,21 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-# Stage 3: what actually runs. No source, no dev dependencies.
+# Stage 3: build the web app. It has its own dependencies.
+FROM node:26-slim AS web
+WORKDIR /app/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
+# Stage 4: what actually runs. No source, no dev dependencies.
 FROM node:26-slim
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=web /app/web/dist ./web/dist
 COPY package.json ./
 # "node" comes with the image. The files stay owned by root: the app cannot change them.
 USER node

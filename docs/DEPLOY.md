@@ -44,6 +44,7 @@ Pre-deploy chạy một lần cho mỗi lần deploy, trước khi bản mới n
 2. Đổi Pre-deploy Command thành `npm run release`, rồi xóa `SEED_ADMIN_PASSWORD` và `SEED_DEMO_PASSWORD`.
 3. Kiểm tra:
    - `https://<domain>/api/v1/health` trả 200.
+   - `https://<domain>/` hiện trang web và số sân.
    - Mở `https://<domain>/docs`, đăng nhập và đặt sân theo README.
    - Đặt một sân rồi chờ 10 phút: booking chuyển sang `EXPIRED`.
    - Login sai 11 lần thì nhận 429. Dùng mạng khác (ví dụ 4G) vẫn đăng nhập được: rate limit đang tính theo từng IP.
