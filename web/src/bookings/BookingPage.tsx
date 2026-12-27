@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type Ref, useRef } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
 import { type Booking, getBooking } from '../api/endpoints.ts';
 import { useMe } from '../auth/use-me.ts';
@@ -17,15 +17,19 @@ import { NotFoundPage } from '../NotFoundPage.tsx';
 import { FormError } from '../ui/FormError.tsx';
 import { LoadError } from '../ui/LoadError.tsx';
 import { canCancel, STATUSES, timeLeft } from './booking-rules.ts';
-import { useCancel } from './use-bookings.ts';
+import { TooLateWarning } from './TooLateWarning.tsx';
+import { useCancel, usePay } from './use-bookings.ts';
 
 export function BookingPage() {
   const { id = '' } = useParams();
   const booking = useQuery({
     queryKey: ['bookings', id],
     queryFn: () => getBooking(id),
-    // Until the owner confirms or the 10 minutes are over.
-    refetchInterval: ({ state }) => state.data?.status === 'PENDING' && 5_000,
+    // Until it is paid, the owner confirms it, or the 10 minutes are over. And as
+    // long as a payment is open: its money can still arrive after that.
+    refetchInterval: ({ state: { data } }) =>
+      (data?.status === 'PENDING' || data?.paymentStatus === 'PENDING') &&
+      5_000,
   });
   usePageTitle('Lượt đặt sân');
 
@@ -59,6 +63,8 @@ function BookingDetails({ booking }: { booking: Booking }) {
   const startAt = new Date(booking.startAt);
   const isMine = me.data?.id === booking.userId;
   const status = useRef<HTMLElement>(null);
+  /** For when a button is about to disappear, and the focus with it. */
+  const focusStatus = () => status.current?.focus();
 
   return (
     <div className="grid items-start gap-x-16 gap-y-6 md:grid-cols-2">
@@ -84,12 +90,11 @@ function BookingDetails({ booking }: { booking: Booking }) {
       </div>
       <div className="grid gap-5">
         <Status ref={status} booking={booking} now={now} />
+        {isMine && booking.status === 'PENDING' && (
+          <NextStep booking={booking} now={now} onTooLate={focusStatus} />
+        )}
         {isMine && canCancel(booking, now) && (
-          <CancelButton
-            booking={booking}
-            // The button is about to disappear, and the focus with it.
-            onCancelled={() => status.current?.focus()}
-          />
+          <CancelButton booking={booking} onCancelled={focusStatus} />
         )}
         {isMine &&
           booking.status === 'CONFIRMED' &&
@@ -124,7 +129,7 @@ function Status({
   booking: Booking;
   now: Date;
 }) {
-  const { status, startAt, expiresAt } = booking;
+  const { status, startAt, expiresAt, totalPrice, paymentStatus } = booking;
   return (
     <section ref={ref} tabIndex={-1} className={`p-5 ${PANELS[status]}`}>
       {/* Screen readers read it out when it changes. */}
@@ -135,20 +140,25 @@ function Status({
         <>
           {expiresAt && <TimeLeft until={new Date(expiresAt)} />}
           <p className="mt-2">
-            Chủ sân chưa xác nhận khi hết giờ thì lượt đặt tự hết hạn. Trang này
-            tự cập nhật, bạn không cần tải lại.
+            Hết giờ mà chưa được xác nhận thì lượt đặt tự hết hạn. Trang này tự
+            cập nhật, bạn không cần tải lại.
           </p>
         </>
       )}
       {status === 'CONFIRMED' && (
-        <p className="mt-2">Chủ sân đã nhận lượt đặt này.</p>
+        <p className="mt-2">
+          {paymentStatus === 'SUCCEEDED'
+            ? `Đã thanh toán ${money(totalPrice)} qua mạng, tới sân không phải trả thêm.`
+            : `Chủ sân đã nhận lượt đặt này. Tiền sân ${money(totalPrice)} trả tại sân.`}
+        </p>
       )}
       {status === 'CANCELLED' && (
         <p className="mt-2">Giờ này đã mở lại cho người khác đặt.</p>
       )}
       {status === 'EXPIRED' && (
         <p className="mt-2">
-          Chủ sân không xác nhận trong 10 phút nên chỗ này không còn được giữ.{' '}
+          Trong 10 phút không có thanh toán hay xác nhận của chủ sân, nên chỗ
+          này không còn được giữ.{' '}
           {Date.parse(startAt) > now.getTime() && (
             <Link to={courtAddress(booking)} className="underline">
               Đặt lại giờ này
@@ -156,6 +166,61 @@ function Status({
           )}
         </p>
       )}
+      {paymentStatus === 'REFUND_REQUIRED' && (
+        <p className="mt-2 font-bold">Số tiền đã trả đang chờ hoàn lại.</p>
+      )}
+    </section>
+  );
+}
+
+/** Only for the customer: pay now, or leave it to the owner. */
+function NextStep({
+  booking,
+  now,
+  onTooLate,
+}: {
+  booking: Booking;
+  now: Date;
+  onTooLate: () => void;
+}) {
+  const navigate = useNavigate();
+  const pay = usePay(booking);
+  const openGateway = () =>
+    // Passed to mutate(), these run only if the customer is still on this page.
+    pay.mutate(undefined, {
+      onSuccess: ({ providerRef }) =>
+        void navigate(`/fake-gateway/${providerRef}`),
+      onError: (error) => {
+        if (error instanceof ApiError && error.code === 'BOOKING_NOT_PAYABLE') {
+          onTooLate();
+        }
+      },
+    });
+
+  return (
+    <section className="grid justify-items-start gap-3 bg-white p-5">
+      <h2>Bước tiếp theo: thanh toán</h2>
+      {booking.paymentStatus === 'FAILED' && !pay.error && (
+        <p role="alert" className="border-l-4 border-danger pl-3 text-danger">
+          Lần thanh toán vừa rồi không thành công, bạn chưa mất tiền. Hãy thử
+          lại.
+        </p>
+      )}
+      <p>Trả tiền xong là lượt đặt được xác nhận ngay.</p>
+      <TooLateWarning startAt={new Date(booking.startAt)} now={now} />
+      <FormError error={pay.error} />
+      <button
+        type="button"
+        className="button"
+        disabled={pay.isPending}
+        onClick={openGateway}
+      >
+        Thanh toán {money(booking.totalPrice)}
+      </button>
+      <p className="text-muted">
+        Muốn trả tiền tại sân thì không cần bấm gì, chỉ chờ chủ sân xác nhận
+        trước khi hết giờ giữ chỗ.
+      </p>
     </section>
   );
 }
@@ -203,7 +268,11 @@ function CancelButton({
         className="m-auto max-w-sm p-6 text-ink backdrop:bg-ink/60"
       >
         <h2 id="cancel-title">Hủy lượt đặt này?</h2>
-        <p className="mt-2">Giờ này sẽ mở lại cho người khác đặt.</p>
+        <p className="mt-2">
+          Giờ này sẽ mở lại cho người khác đặt.
+          {booking.paymentStatus === 'SUCCEEDED' &&
+            ' Số tiền bạn đã trả sẽ chờ hoàn lại.'}
+        </p>
         {/* Every button of such a form closes the dialog. */}
         <form method="dialog" className="mt-5 flex flex-wrap gap-3">
           <button type="submit" className="button-quiet">

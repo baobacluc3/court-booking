@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BookingsController_findUpcoming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings/{id}": {
         parameters: {
             query?: never;
@@ -302,6 +318,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["PaymentsController_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fake-gateway/{providerRef}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FakeGatewayController_find"];
+        put?: never;
+        post: operations["FakeGatewayController_finish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -457,6 +489,11 @@ export interface components {
             expiresAt: string | null;
             /** @description VND */
             totalPrice: number;
+            /**
+             * @description SUCCEEDED: paid online. REFUND_REQUIRED: money has to go back. Null: nobody tried to pay online
+             * @enum {string|null}
+             */
+            paymentStatus: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUND_REQUIRED" | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -502,6 +539,10 @@ export interface components {
         WebhookResultDto: {
             /** @description true: handled before, nothing was done */
             duplicate: boolean;
+        };
+        FinishPaymentDto: {
+            /** @enum {string} */
+            type: "payment.succeeded" | "payment.failed";
         };
     };
     responses: never;
@@ -839,6 +880,28 @@ export interface operations {
             };
         };
     };
+    BookingsController_findUpcoming: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingListDto"];
+                };
+            };
+        };
+    };
     BookingsController_findOne: {
         parameters: {
             query?: never;
@@ -995,6 +1058,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookResultDto"];
+                };
+            };
+        };
+    };
+    FakeGatewayController_find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From POST /bookings/{id}/payments */
+                providerRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponseDto"];
+                };
+            };
+        };
+    };
+    FakeGatewayController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From POST /bookings/{id}/payments */
+                providerRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishPaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponseDto"];
                 };
             };
         };

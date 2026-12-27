@@ -86,7 +86,7 @@ function PendingLink() {
   const count = pending.data?.meta.total ?? 0;
 
   return (
-    <NavLink to="/manage" className={NAV_LINK}>
+    <NavLink to="/manage" end className={NAV_LINK}>
       Chờ xác nhận
       {count > 0 && (
         <span className="min-w-6 border border-ink bg-ball px-1.5 text-center tabular-nums">

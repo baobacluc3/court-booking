@@ -9,9 +9,13 @@ import { fullDate, timeRange, vietnamDate } from '../lib/vietnam-time.ts';
 import { FormError } from '../ui/FormError.tsx';
 import { LoadError } from '../ui/LoadError.tsx';
 import { timeLeft } from './booking-rules.ts';
+import { ManageNav } from './ManageNav.tsx';
 import { PENDING_BOOKINGS, useConfirm } from './use-bookings.ts';
 
-/** What waits for the owner. A booking that they leave alone expires by itself. */
+/**
+ * What waits for the owner. A booking that they leave alone expires by itself,
+ * unless the customer pays.
+ */
 export function ManagePage() {
   const pending = useQuery(PENDING_BOOKINGS);
   const confirm = useConfirm();
@@ -22,9 +26,11 @@ export function ManagePage() {
 
   return (
     <>
+      <ManageNav />
       <h1>Chờ xác nhận</h1>
       <p className="mt-2 mb-8 text-lg text-muted">
-        Chỗ được giữ 10 phút. Lượt nào bạn không nhận sẽ tự hết hạn.
+        Chỗ được giữ 10 phút. Lượt nào bạn không nhận sẽ tự hết hạn, trừ khi
+        khách thanh toán qua mạng: lượt đó chuyển thẳng sang mục Sắp tới.
       </p>
       {pending.isPending && <p role="status">Đang tải các lượt đặt…</p>}
       {/* Also above a list that is there already: it may be out of date. */}

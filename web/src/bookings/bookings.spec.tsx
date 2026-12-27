@@ -26,6 +26,7 @@ const booking: Booking = {
   status: 'PENDING',
   expiresAt: inMinutes(9.5),
   totalPrice: 300_000,
+  paymentStatus: null,
   createdAt: inMinutes(-0.5),
 };
 const confirmed: Booking = { ...booking, status: 'CONFIRMED' };
@@ -279,6 +280,28 @@ describe('MyBookingsPage', () => {
         .getAllByRole('link', { name: booking.courtName })
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/bookings/b1', '/bookings/b2']);
+  });
+
+  it('says where the money is', async () => {
+    fakeApi({
+      ...answers,
+      'GET /bookings/me': () =>
+        listOf(
+          { ...confirmed, id: 'b1', paymentStatus: 'SUCCEEDED' },
+          { ...confirmed, id: 'b2' },
+          { ...cancelled, id: 'b3', paymentStatus: 'REFUND_REQUIRED' },
+          { ...cancelled, id: 'b4' },
+        ),
+    });
+    openApp('/bookings');
+
+    const rows = await screen.findAllByRole('listitem');
+    expect(
+      rows.map(
+        (row) =>
+          /Đã thanh toán|Trả tại sân|Chờ hoàn tiền/.exec(row.textContent)?.[0],
+      ),
+    ).toEqual(['Đã thanh toán', 'Trả tại sân', 'Chờ hoàn tiền', undefined]);
   });
 
   it('leads to the courts when there is nothing yet', async () => {

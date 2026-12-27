@@ -14,6 +14,17 @@ export function canCancel({ status, startAt }: Booking, now: Date): boolean {
   );
 }
 
+/** Where the money is, in two or three words. Null when there is nothing to say. */
+export function paymentNote({ status, paymentStatus }: Booking): string | null {
+  if (status === 'CONFIRMED') {
+    return paymentStatus === 'SUCCEEDED' ? 'Đã thanh toán' : 'Trả tại sân';
+  }
+  if (paymentStatus === 'REFUND_REQUIRED') {
+    return 'Chờ hoàn tiền';
+  }
+  return status === 'PENDING' ? 'Chưa thanh toán' : null;
+}
+
 /** 8:41, or null when the time is over. */
 export function timeLeft(until: Date, now: Date): string | null {
   const seconds = Math.ceil((until.getTime() - now.getTime()) / 1000);

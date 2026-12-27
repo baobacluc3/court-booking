@@ -8,6 +8,7 @@ import {
   listMyBookings,
   listPendingBookings,
   type NewBooking,
+  openPayment,
 } from '../api/endpoints.ts';
 
 /** Books, then opens the page of the booking. */
@@ -54,6 +55,17 @@ async function findMine({ courtId, startAt, endAt }: NewBooking) {
       booking.endAt === endAt &&
       ['PENDING', 'CONFIRMED'].includes(booking.status),
   );
+}
+
+/** Opens a payment, or returns the one that is open already. */
+export function usePay({ id, courtId }: Booking) {
+  const refresh = useRefresh();
+
+  return useMutation({
+    mutationFn: () => openPayment(id),
+    // Maybe the booking has expired, or the owner has just confirmed it.
+    onError: () => refresh(courtId, undefined),
+  });
 }
 
 export function useCancel({ id, courtId }: Booking) {

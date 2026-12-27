@@ -1,5 +1,11 @@
 import { focusManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { Booking, User } from '../api/endpoints.ts';
 import { toInstant } from '../lib/vietnam-time.ts';
 import { fakeApi, openApp, refuse } from '../test-utils.tsx';
@@ -18,6 +24,7 @@ const booking: Booking = {
   status: 'PENDING',
   expiresAt: new Date(NOW.getTime() + 8.5 * 60_000).toISOString(),
   totalPrice: 300_000,
+  paymentStatus: null,
   createdAt: NOW.toISOString(),
 };
 const other: Booking = { ...booking, id: 'b2', customerName: 'Trần Thị Bình' };
@@ -200,13 +207,79 @@ describe('ManagePage', () => {
     screen.getByRole('heading', { name: 'Nguyễn Văn An' });
   });
 
-  it('is not for customers', async () => {
-    const requests = fakeApi(ownerApi('USER').answers);
+  it.each(['/manage', '/manage/upcoming'])(
+    '%s is not for customers',
+    async (page) => {
+      const requests = fakeApi(ownerApi('USER').answers);
+      openApp(page);
+
+      await screen.findByRole('heading', {
+        name: 'Trang này dành cho chủ sân',
+      });
+      expect(document.title).toBe('Trang này dành cho chủ sân | Đặt sân');
+      expect(screen.queryByRole('link', { name: /Chờ xác nhận/ })).toBeNull();
+      expect(requests.some(({ url }) => url.includes('/bookings/'))).toBe(
+        false,
+      );
+    },
+  );
+});
+
+describe('UpcomingPage', () => {
+  /** `total` bookings are coming, and the API returns these ones. */
+  const upcoming = (data: Booking[], total = data.length) => ({
+    ...ownerApi().answers,
+    'GET /bookings/upcoming': () =>
+      Response.json({ data, meta: { page: 1, limit: 20, total } }),
+  });
+  const confirmed: Booking = { ...booking, status: 'CONFIRMED' };
+
+  it('shows who comes next, and who still has to pay', async () => {
+    fakeApi(
+      upcoming([
+        { ...confirmed, paymentStatus: 'SUCCEEDED' },
+        { ...other, status: 'CONFIRMED' },
+      ]),
+    );
     openApp('/manage');
 
-    await screen.findByRole('heading', { name: 'Trang này dành cho chủ sân' });
-    expect(document.title).toBe('Trang này dành cho chủ sân | Đặt sân');
-    expect(screen.queryByRole('link', { name: /Chờ xác nhận/ })).toBeNull();
-    expect(requests.some(({ url }) => url.includes('pending'))).toBe(false);
+    fireEvent.click(await screen.findByRole('link', { name: 'Sắp tới' }));
+
+    await screen.findByText('2 lượt, gần giờ chơi nhất đứng trước');
+    const [first, second] = screen.getAllByRole('listitem');
+    within(first).getByRole('link', { name: 'Nguyễn Văn An' });
+    within(first).getByText('Sân tennis Quận 7');
+    within(first).getByText('Đã thanh toán');
+    within(second).getByRole('link', { name: 'Trần Thị Bình' });
+    within(second).getByText('Trả tại sân');
+    expect(document.title).toBe('Sắp tới | Đặt sân');
+    // The links to the other list, here and in the header, are not marked.
+    expect(
+      screen
+        .getAllByRole('link', { current: 'page' })
+        .map((link) => link.textContent),
+    ).toEqual(['Sắp tới']);
+  });
+
+  it('finds a booking that has just been paid by itself', async () => {
+    fakeApi(upcoming([]));
+    openApp('/manage/upcoming');
+    await screen.findByText('Chưa có lượt nào sắp tới.');
+
+    fakeApi(upcoming([confirmed]));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    screen.getByRole('link', { name: 'Nguyễn Văn An' });
+  });
+
+  it('has more than one page when there are many', async () => {
+    const requests = fakeApi(upcoming([confirmed], 21));
+    const app = openApp('/manage/upcoming');
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Trang sau' }));
+
+    await screen.findByText('Trang 2/2');
+    expect(app.address()).toBe('/manage/upcoming?page=2');
+    expect(requests.at(-1)?.url).toMatch(/upcoming\?page=2&limit=20$/);
   });
 });

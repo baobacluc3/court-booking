@@ -15,6 +15,10 @@ const MESSAGES: Record<string, string> = {
   BOOKING_NOT_PENDING: 'Lượt đặt này không còn chờ xác nhận.',
   FORBIDDEN: 'Tài khoản này không được phép làm việc đó.',
   BOOKING_NOT_CANCELLABLE: 'Lượt đặt này không còn hủy được.',
+  BOOKING_NOT_PAYABLE: 'Lượt đặt này không còn chờ thanh toán.',
+  TOO_MANY_PAYMENTS:
+    'Thanh toán đã lỗi quá nhiều lần. Bạn vẫn có thể chờ chủ sân xác nhận rồi trả tại sân.',
+  PAYMENT_ALREADY_FINISHED: 'Giao dịch này đã kết thúc rồi.',
   CANCELLATION_TOO_LATE:
     'Còn dưới 2 giờ là đến giờ chơi nên không hủy được nữa.',
 };

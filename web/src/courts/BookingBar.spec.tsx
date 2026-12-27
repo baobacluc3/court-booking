@@ -30,6 +30,7 @@ const booking: Booking = {
   status: 'PENDING',
   expiresAt: '2027-01-10T14:00:00.000Z',
   totalPrice: 300_000,
+  paymentStatus: null,
   createdAt: '2027-01-10T13:50:00.000Z',
 };
 const CHOSEN = '/courts/c1?date=2027-01-11&start=18:00&minutes=90';

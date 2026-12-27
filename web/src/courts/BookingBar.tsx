@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router';
 import { mayHaveWorked } from '../api/client.ts';
 import type { Court } from '../api/endpoints.ts';
 import { useMe } from '../auth/use-me.ts';
-import { isTooLateToCancel } from '../bookings/booking-rules.ts';
+import { TooLateWarning } from '../bookings/TooLateWarning.tsx';
 import { useBook } from '../bookings/use-bookings.ts';
 import { money } from '../lib/money.ts';
 import { fullDate, timeRange, vietnamDate } from '../lib/vietnam-time.ts';
@@ -53,12 +53,7 @@ export function BookingBar({ court, now, chosen }: Props) {
                 {money(totalPrice(court.pricePerHour, minutesOf(chosen)))}
               </strong>
             </p>
-            {isTooLateToCancel(chosen.startAt, now) && (
-              <p>
-                Còn dưới 2 giờ là đến giờ chơi: chủ sân xác nhận rồi thì bạn
-                không hủy được nữa.
-              </p>
-            )}
+            <TooLateWarning startAt={chosen.startAt} now={now} />
           </div>
           <BookButton
             disabled={book.isPending}

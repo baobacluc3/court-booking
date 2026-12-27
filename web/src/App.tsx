@@ -5,10 +5,12 @@ import { RequireLogin } from './auth/RequireLogin.tsx';
 import { BookingPage } from './bookings/BookingPage.tsx';
 import { ManagePage } from './bookings/ManagePage.tsx';
 import { MyBookingsPage } from './bookings/MyBookingsPage.tsx';
+import { UpcomingPage } from './bookings/UpcomingPage.tsx';
 import { CourtPage } from './courts/CourtPage.tsx';
 import { CourtsPage } from './courts/CourtsPage.tsx';
 import { Layout } from './Layout.tsx';
 import { NotFoundPage } from './NotFoundPage.tsx';
+import { FakeGatewayPage } from './payments/FakeGatewayPage.tsx';
 import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 
 export function App() {
@@ -26,7 +28,12 @@ export function App() {
           </Route>
           <Route element={<RequireLogin roles={['OWNER', 'ADMIN']} />}>
             <Route path="manage" element={<ManagePage />} />
+            <Route path="manage/upcoming" element={<UpcomingPage />} />
           </Route>
+          <Route
+            path="fake-gateway/:providerRef"
+            element={<FakeGatewayPage />}
+          />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
