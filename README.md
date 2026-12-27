@@ -15,11 +15,15 @@ Chưa deploy. Hướng dẫn ở [docs/DEPLOY.md](docs/DEPLOY.md).
 
 Đi hết luồng đặt sân trên web:
 
-1. Đăng nhập bằng `user1@example.com`, chọn môn **Tennis** hoặc **Bóng đá** (các sân này có số lẻ ở cuối tên), mở một sân, chọn ngày giờ rồi bấm **Đặt sân**. Trang lượt đặt đếm ngược 10 phút giữ chỗ.
-2. Mở một cửa sổ ẩn danh, đăng nhập bằng `owner1@example.com`, vào **Chờ xác nhận** và bấm **Xác nhận**. Cần cửa sổ ẩn danh vì các tab thường dùng chung một phiên đăng nhập.
-3. Trang của khách tự chuyển sang **Đã xác nhận**, không cần tải lại.
+1. Đăng nhập bằng `user1@example.com`, chọn môn **Tennis** hoặc **Bóng đá** (các sân này có số lẻ ở cuối tên), mở một sân, chọn ngày giờ (còn hơn 2 giờ nữa mới tới, để hủy được ở bước 5) rồi bấm **Đặt sân**. Chỗ được giữ 10 phút.
+2. Bấm **Thanh toán** để sang trang cổng thanh toán giả lập, không cần thẻ. Bấm **Trả** thì lượt đặt chuyển sang **Đã xác nhận** ngay. Nút còn lại cho xem trường hợp thanh toán thất bại, sau đó thanh toán lại được.
+3. Mở một cửa sổ ẩn danh, đăng nhập bằng `owner1@example.com`, vào **Chờ xác nhận** rồi **Sắp tới**: lượt vừa trả nằm ở đó. Cần cửa sổ ẩn danh vì các tab thường dùng chung một phiên đăng nhập.
+4. Khách cũng có thể trả tại sân: đặt một lượt khác và không bấm **Thanh toán**. Chủ sân bấm **Xác nhận** ở trang **Chờ xác nhận**, trang của khách tự chuyển sang **Đã xác nhận**, không cần tải lại.
+5. Hủy lượt đã trả: giờ đó mở lại cho người khác, và trang ghi số tiền đang chờ hoàn.
 
 Sân số lẻ là của `owner1@example.com`, sân số chẵn là của `owner2@example.com`.
+
+![Trang lượt đặt: thời gian giữ chỗ còn lại và bước tiếp theo là thanh toán](docs/images/payment-step.png)
 
 ![Trang của chủ sân: các lượt đặt đang chờ, thời gian còn lại và nút xác nhận](docs/images/owner-page.png)
 
@@ -251,12 +255,13 @@ Script cũng có thể gửi access token qua header `Authorization: Bearer <tok
 | POST | `/api/v1/bookings` | Đăng nhập |
 | GET | `/api/v1/bookings/me` | Đăng nhập |
 | GET | `/api/v1/bookings/pending` | OWNER, ADMIN; các lượt đang chờ trên mọi sân mình quản lý |
+| GET | `/api/v1/bookings/upcoming` | OWNER, ADMIN; các lượt đã xác nhận và chưa chơi xong trên những sân đó |
 | GET | `/api/v1/bookings/:id` | Người đặt, chủ sân, ADMIN |
 | POST | `/api/v1/bookings/:id/cancel` | Người đặt |
 | POST | `/api/v1/bookings/:id/confirm` | Chủ sân, ADMIN |
 | GET | `/api/v1/courts/:id/bookings` | Chủ sân, ADMIN |
 
-Booking mới ở trạng thái PENDING và giữ chỗ 10 phút. Không được xác nhận trong thời gian đó thì chuyển sang EXPIRED và giờ đó đặt lại được.
+Booking mới ở trạng thái PENDING và giữ chỗ 10 phút. Khách trả tiền hoặc chủ sân xác nhận thì chuyển sang CONFIRMED. Quá 10 phút thì chuyển sang EXPIRED và giờ đó đặt lại được.
 Việc này do một delayed job BullMQ cho từng booking thực hiện, cộng với một job quét mỗi phút phòng khi delayed job bị mất.
 Redis chết thì vẫn đặt sân được, chỉ có việc hết hạn bị trễ tới khi Redis chạy lại.
 
@@ -266,10 +271,14 @@ Redis chết thì vẫn đặt sân được, chỉ có việc hết hạn bị 
 
 | Method | Path | Quyền |
 |---|---|---|
-| POST | `/api/v1/bookings/:id/payments` | Người đặt. Gọi lại thì nhận đúng payment đang chờ |
+| POST | `/api/v1/bookings/:id/payments` | Người đặt. Gọi lại thì nhận đúng payment đang chờ. Mỗi booking có tối đa 10 payment, quá thì trả `409 TOO_MANY_PAYMENTS` |
 | POST | `/api/v1/payments/webhook` | Cổng thanh toán, kiểm tra bằng chữ ký HMAC-SHA256 |
+| GET | `/api/v1/fake-gateway/:providerRef` | Công khai. Cổng giả lập: xem giao dịch |
+| POST | `/api/v1/fake-gateway/:providerRef` | Công khai. Cổng giả lập: trả tiền (`payment.succeeded`) hoặc thất bại (`payment.failed`) |
 
-Thử trên máy: tạo booking, gọi `POST /bookings/:id/payments`, rồi dùng `providerRef` và `amount` nhận được để giả làm cổng thanh toán báo về:
+Trên web, nút **Thanh toán** ở trang lượt đặt mở payment rồi chuyển sang trang của cổng giả lập. Khách bấm trả thì cổng này không tự sửa gì trong database: nó ký một event và gửi webhook qua HTTP tới app, như cổng thật. Booking đổi trạng thái nhờ webhook đó, và `paymentStatus` của booking cho biết tiền đang ở đâu.
+
+Muốn thử những trường hợp mà trang đó không có, như sai số tiền hay một event gửi hai lần, thì gọi `POST /bookings/:id/payments` rồi tự báo về bằng `providerRef` và `amount` nhận được:
 
 ```bash
 npm run fake:pay -- --ref <providerRef> --amount <amount>
@@ -296,15 +305,16 @@ Mọi lỗi trả về cùng một dạng:
 
 ## Hạn chế còn lại
 
-- Thanh toán là giả lập. `REFUND_REQUIRED` chỉ là đánh dấu: chưa có API hoàn tiền hay liệt kê payment cần hoàn.
+- Thanh toán là giả lập, kể cả trên bản deploy: ai cũng trả được tiền giả cho lượt đặt của mình.
+- `REFUND_REQUIRED` chỉ là đánh dấu, trên web là "Chờ hoàn tiền". Sau đó khách thanh toán thành công bằng một payment khác thì web chỉ còn ghi "Đã thanh toán", không nhắc khoản cần hoàn nữa. Chưa có API hoàn tiền hay liệt kê payment cần hoàn.
 - Tiền về sai số thì số tiền thực nhận chỉ nằm trong log, bảng `payments` chỉ lưu số tiền phải trả.
 - Nếu webhook không bao giờ tới, booking tự hết hạn. Chưa có job hỏi lại cổng thanh toán để đối soát.
 - `webhook_events` chưa được dọn, bảng lớn dần theo thời gian.
 - Rate limit đếm trong bộ nhớ, chạy nhiều instance thì mỗi instance đếm riêng.
 - Đổi role của một user thì access token cũ còn hiệu lực với role cũ tối đa 15 phút.
-- Chưa có API liệt kê sân đã ẩn; chủ sân phải giữ id để bật lại.
+- Chưa có màn hình quản lý sân: thêm, sửa, ẩn sân phải gọi API. Chưa có API liệt kê sân đã ẩn; chủ sân phải giữ id để bật lại.
 - Tài khoản demo dùng chung, nên dữ liệu trên bản demo có thể bị người khác sửa.
-- Chưa đo hiệu năng.
+- Bảng `payments` chưa có index theo `booking_id`, nên đọc booking chậm dần khi bảng lớn. Số đo ở [docs/DECISIONS.md](docs/DECISIONS.md). Phase 6 (đo và tối ưu) chưa làm.
 
 ## Tài liệu
 

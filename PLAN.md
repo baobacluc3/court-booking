@@ -143,6 +143,8 @@ Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`
 | GET | /bookings/pending | OWNER, ADMIN | W4 |
 | POST | /bookings/:id/payments | Người đặt | 5 |
 | POST | /payments/webhook | Public, kiểm tra chữ ký | 5 |
+| GET | /bookings/upcoming | OWNER, ADMIN | W6 |
+| GET, POST | /fake-gateway/:providerRef | Public, đóng vai cổng thanh toán | W6 |
 
 - `DELETE /courts/:id` chỉ đặt `is_active = false`, không xóa dữ liệu.
 - Danh sách: `page`, `limit` (mặc định 20, tối đa 100), trả `{ data, meta: { page, limit, total } }`. `GET /courts` lọc theo `sport`, `district`, `minPrice`, `maxPrice`, sắp xếp theo whitelist.
@@ -153,7 +155,7 @@ Tạo booking bằng `INSERT ... ON CONFLICT DO NOTHING` (TypeORM: `.orIgnore()`
 
 **Bản tối thiểu để nộp CV:** phase 0, 1, 2, 3, 7. Phase 4, 5, 6 là điểm cộng, chọn 1-2. Phase 5 cần phase 4.
 
-Các phase của web, W0 đến W5, nằm ở [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
+Các phase của web, W0 đến W6, nằm ở [docs/FRONTEND_PLAN.md](docs/FRONTEND_PLAN.md).
 
 ### Phase 0: Khởi tạo
 - [ ] Trong thư mục đang chứa file này, chạy:

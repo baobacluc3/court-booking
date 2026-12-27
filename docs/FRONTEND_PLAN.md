@@ -1,7 +1,7 @@
 # PLAN: Web đặt sân
 
 Web tiếng Việt cho API của repo này: khách tìm sân và đặt giờ, chủ sân xác nhận trong 10 phút giữ chỗ.
-Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0 đến W4. W5 còn bước deploy, chủ repo tự làm vì cần tài khoản và secret.
+Trạng thái: đã duyệt ngày 2026-12-27. Xong phase W0 đến W4 và W6. W5 còn bước deploy, chủ repo tự làm vì cần tài khoản và secret.
 
 Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến W5, chủ repo yêu cầu làm liền một mạch (2026-12-27) nên không dừng chờ xác nhận giữa các phase. Cuối mỗi phase chạy thêm `npm run lint`, `npm run build`, `npm test` trong `web/`.
 
@@ -13,13 +13,14 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 4. **Booking trả thêm dữ liệu:** `expiresAt`, `courtName`, `courtDistrict`, `courtAddress`, `customerName`. Chủ sân thấy họ tên khách, không thấy email. Thêm endpoint `GET /bookings/pending`. Không cần migration.
 5. **Không làm màn hình ADMIN.** Đổi role vẫn qua Swagger.
 6. **Lỗi phân quyền có sẵn.** Chủ sân bị hạ xuống USER vẫn xác nhận được booking trên sân cũ, vì `POST /bookings/:id/confirm` chỉ kiểm tra quyền sở hữu. DECISIONS.md lại ghi chỉ ADMIN quản lý được sân đó. Đã thêm `@Roles(OWNER, ADMIN)` ở phase W4, và `GET /bookings/:id` cũng xét role.
+7. **Thanh toán trên web (chọn ngày 2026-12-27, làm ở phase W6).** Khách trả tiền ở một trang cổng thanh toán giả lập nằm trong web. API có thêm endpoint đóng vai cổng, tự ký và gửi webhook thật, nên bản demo online cũng trả được. Phạm vi là luồng đặt sân của khách, từ lúc đặt tới lúc xong. Quản lý sân cho chủ sân vẫn để sau.
 
 ## 2. Cách tổ chức
 
 - Production: NestJS phục vụ luôn `web/dist`, cùng origin với API. Không cần CORS, dùng được cookie `SameSite=Strict`, không thêm service nào trên Railway.
 - Dev: Vite chạy cổng 5173 và chuyển `/api` sang cổng 3000. Proxy viết dạng `{ target: 'http://localhost:3000' }`; dạng chuỗi ngắn tự đổi header `Host`, nên POST bị chặn 403 khi mở bằng IP trong mạng LAN.
 - `web/` là package riêng, có lockfile riêng. Không dùng npm workspaces, để image của API không cài kèm React.
-- Các trang: `/`, `/courts/:id`, `/login`, `/register`, `/bookings`, `/bookings/:id`, `/manage`.
+- Các trang: `/`, `/courts/:id`, `/login`, `/register`, `/bookings`, `/bookings/:id`, `/manage`, `/manage/upcoming`, `/fake-gateway/:providerRef`.
 - Thông báo lỗi dịch theo `code`, vì `message` của API là tiếng Anh. Quy tắc import đuôi `.js` trong AGENTS.md không áp cho `web/`.
 - Đã loại Next.js: thêm một server, và login gọi từ server đó dùng chung một IP nên dễ dính giới hạn 10 lần mỗi phút.
 - Đã loại host tĩnh riêng: phải mở CORS, và cookie `SameSite=Strict` không gửi được giữa hai site.
@@ -86,7 +87,20 @@ Quy tắc làm việc theo mục 2 của [PLAN.md](../PLAN.md). Riêng W1 đến
 **Xong khi:** người lạ mở link, đặt được sân trên web, rồi đăng nhập chủ sân demo và xác nhận được.
 **Tự kiểm tra:** Header nào của helmet làm bản build trắng trang khi mở qua HTTP trong mạng LAN?
 
-**Điểm cộng, làm sau:** quản lý sân cho chủ sân (danh sách gồm cả sân đã ẩn, thêm, sửa, ẩn, lịch theo ngày; cần thêm `GET /courts/managed`); màn hình thanh toán (API có từ phase 5, nhưng tiền giả lập trả bằng `npm run fake:pay` nên người xem bản demo không tự trả được).
+### Phase W6: Thanh toán
+Trước phase này, đặt xong thì trang chỉ đếm ngược 10 phút và chờ chủ sân. API có thanh toán từ phase 5, nhưng chỉ trả được bằng lệnh `npm run fake:pay`.
+
+- [x] API: `GET` và `POST /fake-gateway/:providerRef` đóng vai cổng thanh toán. Nó chỉ ký rồi gửi webhook thật qua HTTP, không tự sửa payment hay booking.
+- [x] API: booking trả thêm `paymentStatus`, gộp từ mọi payment của booking đó. Vì vậy mỗi booking có tối đa 10 payment, quá thì trả 409 `TOO_MANY_PAYMENTS`.
+- [x] API: `GET /bookings/upcoming` cho OWNER và ADMIN. Lượt trả qua mạng tự thành CONFIRMED, không qua danh sách chờ, nên thiếu danh sách này thì chủ sân không biết là có khách. Khai báo trước `GET /bookings/:id` như `pending`.
+- [x] Trang lượt đặt có bước tiếp theo: nút thanh toán, hoặc chờ chủ sân xác nhận để trả tại sân. Trang nói rõ khi thanh toán thất bại, khi đã trả, và khi tiền đang chờ hoàn. Còn dưới 2 giờ là tới giờ chơi thì báo trước là thanh toán hoặc chủ sân xác nhận rồi thì không hủy được nữa.
+- [x] Trang cổng thanh toán giả lập: trả tiền, thử trường hợp thất bại, hoặc quay lại. Ghi rõ là không có tiền thật.
+- [x] Trang "Sắp tới" của chủ sân: các lượt đã xác nhận, ai đã thanh toán, ai trả tại sân.
+
+**Xong khi** Playwright có: đặt sân → thanh toán thất bại → thanh toán lại → "Đã xác nhận"; chủ sân thấy lượt đó ở "Sắp tới"; hủy lượt đã trả → "đang chờ hoàn lại".
+**Tự kiểm tra:** Trang cổng biết khách đã trả xong, vì sao vẫn phải chờ webhook mà không để trang đó gọi API xác nhận booking? Khách mở cổng thanh toán rồi 15 phút sau mới bấm trả thì tiền và lượt đặt ra sao?
+
+**Điểm cộng, làm sau:** quản lý sân cho chủ sân (danh sách gồm cả sân đã ẩn, thêm, sửa, ẩn, lịch theo ngày; cần thêm `GET /courts/managed`); hoàn tiền (hiện chỉ đánh dấu `REFUND_REQUIRED`; cần thêm một trạng thái cho `payments`, tức là đổi schema).
 **Không làm:** tìm sân theo giờ trống, ảnh sân, bản đồ, đa ngôn ngữ, SSR, WebSocket.
 
 ## 4. Auth: cách làm và phần chưa kiểm chứng

@@ -7,7 +7,7 @@ Giá xem ngày 2026-12-25: gói Free có $5 usage mỗi tháng, không cần th�
 ## 1. Tạo project
 
 1. Tạo project mới trên Railway, thêm **PostgreSQL** và **Redis**.
-2. Thêm service từ repo GitHub này, chọn branch `main`. Trên `main` phải có `Dockerfile` và thư mục `web/`; chưa có thì merge nhánh `phase-w5` vào `main` và chờ CI xanh trước.
+2. Thêm service từ repo GitHub này, chọn branch `main`. Trên `main` phải có `Dockerfile` và thư mục `web/`; chưa có thì merge nhánh `phase-w6` vào `main` và chờ CI xanh trước.
 3. Không bật Public Access cho PostgreSQL và Redis: app gọi chúng qua mạng nội bộ.
 
 ## 2. Biến môi trường của service app
@@ -46,10 +46,10 @@ Pre-deploy chạy một lần cho mỗi lần deploy, trước khi bản mới n
 3. Kiểm tra:
    - `https://<domain>/api/v1/health` trả 200.
    - `https://<domain>/` hiện danh sách sân. Tải lại trang của một sân vẫn ra trang đó.
-   - Làm theo mục Demo trong README với hai cửa sổ: khách đặt, chủ sân xác nhận, trang của khách tự đổi.
+   - Làm theo mục Demo trong README với hai cửa sổ. Bước thanh toán phải chuyển lượt đặt sang **Đã xác nhận**: lúc đó app tự gọi webhook của chính nó ở `127.0.0.1`.
    - DevTools, tab Application: hai cookie `access_token` và `refresh_token` có `HttpOnly`, `Secure`, `SameSite=Strict`.
    - DevTools, tab Console: không có lỗi CSP.
-   - DevTools, tab Network: file `.js` có header `Content-Encoding` không. App gửi không nén (khoảng 330 KB, nén gzip còn khoảng 104 KB), nên việc nén tùy vào proxy của Railway.
+   - DevTools, tab Network: file `.js` có header `Content-Encoding` không. App gửi không nén (khoảng 335 KB, nén gzip còn khoảng 105 KB), nên việc nén tùy vào proxy của Railway.
    - Mở bằng điện thoại, đặt rồi hủy một sân. CI chỉ kiểm tra trên Chrome của máy tính.
    - Mở `https://<domain>/docs`, đăng nhập và đặt sân theo README.
    - Đặt một sân rồi chờ 10 phút: booking chuyển sang `EXPIRED`.

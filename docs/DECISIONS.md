@@ -311,7 +311,7 @@
 ### Giả lập trả tiền bằng script
 - **Chọn:** `npm run fake:pay` ký và gửi webhook thật, theo lựa chọn của chủ repo.
 - **Loại:** endpoint "đã trả": thêm API ngoài spec.
-- **Hạn chế:** người xem bản demo online không tự thanh toán được, họ dùng xác nhận bằng tay.
+- **Đổi ở phase W6:** web có trang cổng thanh toán giả lập, nên người xem bản demo online cũng tự trả được. Script vẫn giữ để thử những trường hợp mà trang đó không có: sai số tiền, một event gửi hai lần.
 
 ### Migration tự sinh đòi xóa constraint chống trùng
 - **Vấn đề:** `migration:generate` sinh ra `DROP CONSTRAINT "bookings_no_overlap"`, vì constraint chỉ có trong migration mà không có trong entity.
@@ -538,6 +538,7 @@
 
 ### Không có nút từ chối
 - **Lý do:** spec chỉ cho người đặt hủy. Chủ sân không nhận thì không cần làm gì, hết 10 phút booking tự hết hạn. Màn hình ghi rõ điều này.
+- **Đổi ở phase W6:** khách thanh toán qua mạng thì lượt đặt được xác nhận luôn, và chủ sân không từ chối được.
 
 ## Web, phase W5: Hoàn thiện
 
@@ -552,3 +553,54 @@
 - **Đã kiểm tra** bằng Playwright: đặt rồi hủy một sân chỉ bằng bàn phím ở 360 px, và không trang nào phải cuộn ngang, kể cả khi tên khách, tên sân dài 100 chữ liền nhau.
 - Tên dài như vậy tự xuống dòng nhờ `overflow-wrap: anywhere` cho `h1`, `h2`, `p`. Không áp cho cả trang: ở 360 px, nút "Pickleball" sẽ bị bẻ giữa chữ.
 - **Chưa kiểm tra:** trình đọc màn hình thật, Safari, Firefox và điện thoại thật.
+
+## Web, phase W6: Thanh toán
+
+### Cổng giả lập gửi webhook thật
+- **Vấn đề:** đặt sân xong, khách chỉ thấy đồng hồ đếm ngược. Tiền giả lập phải trả bằng `npm run fake:pay` trên máy lập trình, nên trên web không có bước tiếp theo.
+- **Chọn:** theo lựa chọn của chủ repo, web có một trang đóng vai cổng thanh toán. `POST /fake-gateway/:providerRef` ký một event rồi gửi webhook qua HTTP tới chính app. Nó không tự sửa payment hay booking, nên các luật của phase 5 vẫn nằm ở một chỗ duy nhất.
+- **Loại:** endpoint "đã trả tiền", hoặc gọi thẳng `handleWebhook()` trong code: ít dòng hơn, nhưng bỏ qua chữ ký và raw body, và có cổng thật thì phải viết lại.
+- **Loại:** sandbox của VNPay hay Stripe: cần tài khoản bên ngoài, và khi chạy trên máy cá nhân thì phải mở thêm đường cho cổng gọi webhook vào app.
+- **Nơi nhận webhook** là `127.0.0.1`, đúng cổng mà request vừa đi vào. Không lấy từ header `Host`, vì client tự đặt được header đó. Đổi sang `Host` thì test "sends the webhook to this app, whatever the Host header says" fail.
+- **App không nhận webhook thì** cổng trả 502 và ghi lý do vào log. Payment vẫn PENDING nên khách bấm lại được.
+- **Quyền:** không cần đăng nhập, vì cổng thanh toán không biết tài khoản của app. Ai có `providerRef` thì trả được. Mã này là UUID ngẫu nhiên và chỉ trả về cho người đặt.
+- **Có cổng thật thì** thay `FakePaymentProvider`, và bỏ `FakeGatewayController`, `FakeGatewayService`. Cả ba còn chạy cùng nhau thì ai cũng xác nhận được lượt đặt của mình mà không trả tiền.
+
+### Mỗi booking có tối đa 10 payment
+- **Vấn đề:** ở phase 5, chỉ webhook có chữ ký mới kết thúc được một payment, nên khách không tự tạo thêm payment được. Có trang cổng thì khách bấm "thất bại" rồi mở payment mới, lặp lại bao nhiêu lần cũng được. Danh sách nào có booking đó cũng phải đọc hết số payment này để tính `paymentStatus`.
+- **Đã đo** trên máy dev: một script gửi tuần tự thêm được khoảng 100 payment mỗi giây. Booking có 10.000 payment thì `GET /bookings/me` có p50 173 ms, và 10 lần gọi cùng lúc bắt request của người khác chờ tới 1,6 giây. Có 10 payment thì p50 2,6 ms, so với 2,3 ms khi chỉ có một.
+- **Chọn:** quá 10 thì `POST /bookings/:id/payments` trả `409 TOO_MANY_PAYMENTS`. Khách vẫn chờ chủ sân xác nhận để trả tại sân được.
+- **Loại:** rate limit: chỉ làm chậm lại, còn các dòng đã ghi thì nằm lại mãi.
+- **Đã thử:** bỏ giới hạn thì test "stops after 10 payments that failed" fail.
+
+### Quay về từ cổng thanh toán không chứng minh là đã trả
+- **Chọn:** trang lượt đặt chỉ hiện những gì API trả về. Địa chỉ của nó ai cũng gõ được, nên việc khách quay về trang này không có nghĩa gì.
+- Khách vừa bấm trả là trang cổng xóa bản lưu cũ của lượt đặt, không đợi câu trả lời, vì câu trả lời có thể chậm hoặc bị mất. Có câu trả lời thì xóa lần nữa, vì trong lúc chờ khách có thể đã mở lại lượt đặt. Không xóa thì nút "Thanh toán" hiện lại trong lúc tải, và khách tưởng là chưa trả.
+- Trang lượt đặt thay chỗ trang cổng trong lịch sử trình duyệt, kể cả khi khách quay lại mà chưa trả. Nhờ vậy, ở trang lượt đặt bấm Back thì không gặp lại giao dịch đã xong.
+- Câu trả lời bị mất trên đường, hay một tab khác đã trả trước, thì trang cổng tự hỏi lại rồi đưa khách về lượt đặt.
+- Khách đã sang trang khác trong lúc chờ thì không bị kéo về. Riêng nút "Đặt sân" vẫn mở trang lượt đặt, vì chỗ chỉ được giữ 10 phút.
+- Còn payment đang mở thì trang lượt đặt vẫn hỏi lại API mỗi 5 giây, dù đã được xác nhận. Chủ sân có thể xác nhận trong lúc khách đang ở trang cổng, rồi tiền mới tới. Không hỏi lại thì trang của chủ sân vẫn ghi là thu tiền tại sân.
+- **Đã thử:** bỏ từng dòng đó thì lần lượt các test "never asks for the money again while the paid booking loads", "Back does not lead to the gateway", "finds out by itself that it is paid", "does not call back a customer who left" và "notices money that arrives after the owner has confirmed by hand" fail.
+
+### Sắp tới giờ chơi thì trả tiền xong là không hủy được
+- **Vấn đề:** trả tiền xong là CONFIRMED, mà CONFIRMED chỉ hủy được khi còn ít nhất 2 giờ. Đặt giờ chơi sát nút rồi trả tiền thì không hủy được nữa. Trang đặt sân mới chỉ báo trước việc này cho lúc chủ sân xác nhận.
+- **Chọn:** khi còn dưới 2 giờ, trang đặt sân và trang lượt đặt đều báo trước cho cả hai trường hợp. Hai trang dùng chung một component để câu báo không lệch nhau.
+- Hai nút ở trang cổng bỏ qua cú chạm thứ hai của một lần chạm đúp, như nút "Xác nhận" của chủ sân. Trên màn hình 360 px, trang cổng có khi kịp mở giữa hai cú chạm, với một trong hai nút nằm đúng chỗ ngón tay vừa chạm.
+- **Đã thử:** bỏ từng dòng đó thì các test "warns that paying is final" và "ignores the second tap of a double tap on the page before" fail.
+
+### `paymentStatus` gộp từ mọi payment
+- **Vấn đề:** một booking có thể có nhiều payment, ví dụ lần đầu thất bại, lần sau thành công. Web chỉ cần biết tiền đang ở đâu.
+- **Chọn:** API trả một trạng thái, xét theo thứ tự SUCCEEDED, REFUND_REQUIRED, PENDING, FAILED. Chưa mở payment nào thì là `null`. Đây là hàm thuần `summarizePayments`, có unit test.
+- **Loại:** trả cả danh sách payment: web phải tự biết luật trên, và chủ sân nhìn thấy `providerRef` của khách.
+- **Loại:** thêm cột vào `bookings`: phải giữ cho hai bảng luôn khớp nhau.
+- **Đã đo:** 200.030 booking, mỗi booking một payment, máy dev, từng request một. `GET /bookings/:id` từ p50 2,4 ms, p95 2,9 ms thành p50 35 ms, p95 136 ms, vì PostgreSQL đọc cả bảng `payments`. Thử thêm index trên `payments.booking_id` ở database đo thì còn p50 1,8 ms, p95 2,2 ms. Index đó để dành cho phase 6, đúng như PLAN.md.
+
+### Danh sách "Sắp tới" cho chủ sân
+- **Vấn đề:** lượt trả qua mạng thành CONFIRMED mà không cần chủ sân. Nó rời danh sách chờ trước khi chủ sân kịp thấy, và không trang nào khác cho họ biết là có khách.
+- **Chọn:** `GET /bookings/upcoming` trả các lượt CONFIRMED chưa chơi xong trên mọi sân của người gọi, gần giờ chơi nhất đứng trước. Mỗi dòng ghi "Đã thanh toán" hoặc "Trả tại sân", để chủ sân biết phải thu tiền ai.
+- **Loại:** thêm tham số trạng thái cho `GET /bookings/pending`: hai danh sách sắp xếp theo hai cột khác nhau, và tên endpoint không còn đúng.
+- **Đã thử:** bỏ điều kiện lọc theo chủ sân, theo trạng thái hay theo giờ kết thúc thì nhóm test "GET /bookings/upcoming" đều fail.
+
+### Tiền chờ hoàn chỉ là đánh dấu
+- Hủy lượt đã trả, hoặc trả tiền khi lượt đặt đã hết hạn, thì web ghi "Số tiền đã trả đang chờ hoàn lại". Không ghi con số, vì số thực nhận có thể khác giá của lượt đặt.
+- **Chưa có bước hoàn tiền:** spec chỉ có bốn trạng thái payment, không có "đã hoàn". Thêm trạng thái là đổi schema, nên để chủ repo quyết.
