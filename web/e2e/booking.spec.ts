@@ -31,11 +31,23 @@ async function findFreeHour(request: APIRequestContext) {
     address: `/courts/${court.id}?date=${date}&start=${start}&minutes=60`,
   };
 }
+type FreeHour = Awaited<ReturnType<typeof findFreeHour>>;
+
+/** The row of a booking in a list. The start with its dash: 07:00–08:00, not 06:00–07:00. */
+const rowOf = (page: Page, { court, day, start }: FreeHour) =>
+  page
+    .getByRole('listitem')
+    .filter({ hasText: court })
+    .filter({ hasText: day })
+    .filter({ hasText: `${start}–` });
 
 const bookButton = (page: Page) =>
   page.getByRole('button', { name: 'Đặt sân', exact: true });
 const status = (page: Page, name: string) =>
   page.getByRole('heading', { name, exact: true });
+const goToPayment = (page: Page) =>
+  page.getByRole('button', { name: /^Thanh toán/ });
+const payButton = (page: Page) => page.getByRole('button', { name: /^Trả/ });
 
 async function cancel(page: Page) {
   await page.getByRole('button', { name: 'Hủy đặt sân' }).click();
@@ -152,19 +164,13 @@ test('the owner confirms, and the page of the customer shows it by itself', asyn
 }) => {
   const customer = await browser.newPage({ storageState: loginOf('user1') });
   const owner = await browser.newPage({ storageState: loginOf('owner1') });
-  const { address, court, day, start } = await findFreeHour(customer.request);
-  await customer.goto(address);
+  const hour = await findFreeHour(customer.request);
+  await customer.goto(hour.address);
   await bookButton(customer).click();
   await expect(status(customer, 'Chờ xác nhận')).toBeVisible();
 
   await owner.goto('/manage');
-  await owner
-    .getByRole('listitem')
-    .filter({ hasText: court })
-    .filter({ hasText: day })
-    .filter({ hasText: `${start}–` }) // 07:00–08:00, not 06:00–07:00
-    .getByRole('button', { name: 'Xác nhận' })
-    .click();
+  await rowOf(owner, hour).getByRole('button', { name: 'Xác nhận' }).click();
   await expect(owner.getByText(/^Đã xác nhận .* cho Khách 1/)).toBeVisible();
 
   // Nobody touches this page. It asks the API every 5 seconds.
@@ -172,6 +178,79 @@ test('the owner confirms, and the page of the customer shows it by itself', asyn
     timeout: 10_000,
   });
   await cancel(customer);
+});
+
+test('pays at the second attempt, the owner sees it, and a cancellation asks for a refund', async ({
+  browser,
+}) => {
+  const customer = await browser.newPage({ storageState: loginOf('user1') });
+  const owner = await browser.newPage({ storageState: loginOf('owner1') });
+  const hour = await findFreeHour(customer.request);
+  await customer.goto(hour.address);
+  await bookButton(customer).click();
+  await expect(status(customer, 'Chờ xác nhận')).toBeVisible();
+  const booking = customer.url();
+
+  await goToPayment(customer).click();
+  await customer
+    .getByRole('button', { name: 'Thử trường hợp thanh toán thất bại' })
+    .click();
+  await expect(customer).toHaveURL(booking);
+  await expect(customer.getByText(/bạn chưa mất tiền/)).toBeVisible();
+
+  await goToPayment(customer).click();
+  await payButton(customer).click();
+  await expect(status(customer, 'Đã xác nhận')).toBeVisible();
+  await expect(customer.getByText(/^Đã thanh toán .* qua mạng/)).toBeVisible();
+
+  // Nobody had to confirm it: it does not wait, it is in the list of what comes.
+  await owner.goto('/manage', { waitUntil: 'networkidle' });
+  await expect(rowOf(owner, hour)).toHaveCount(0);
+  await owner.getByRole('link', { name: 'Sắp tới' }).click();
+  await expect(rowOf(owner, hour).getByText('Đã thanh toán')).toBeVisible();
+
+  await cancel(customer);
+  await expect(customer.getByText('đang chờ hoàn lại')).toBeVisible();
+  await customer.goto('/bookings');
+  await expect(
+    rowOf(customer, hour).first().getByText('Chờ hoàn tiền'),
+  ).toBeVisible();
+});
+
+test('two fast clicks pay once, and Back does not lead to the gateway', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ storageState: loginOf('user2') });
+  const { address } = await findFreeHour(page.request);
+  await page.goto(address);
+  await bookButton(page).click();
+  await expect(status(page, 'Chờ xác nhận')).toBeVisible();
+  const booking = page.url();
+  /** Both in one go, before React can disable the button. */
+  const clickTwice = (button: Locator) =>
+    button.evaluate((element: HTMLButtonElement) => {
+      element.click();
+      element.click();
+    });
+
+  // Leaves the gateway in both ways first: with Back, and with the link there.
+  await clickTwice(goToPayment(page));
+  await expect(payButton(page)).toBeVisible();
+  await page.goBack();
+  await goToPayment(page).click();
+  await page.getByRole('link', { name: /^Quay lại lượt đặt/ }).click();
+  await goToPayment(page).click();
+  await clickTwice(payButton(page));
+
+  await expect(status(page, 'Đã xác nhận')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  // Each visit to the gateway has left the booking in its place.
+  for (const before of [booking, booking, address]) {
+    await page.goBack();
+    await expect(page).toHaveURL(before);
+  }
+  await page.goto(booking);
+  await cancel(page);
 });
 
 test('a double click confirms one booking, not the next one too', async ({
@@ -291,6 +370,16 @@ test.describe('on a phone, 360 pixels wide', () => {
       await expect(page.getByText('W'.repeat(100)).first()).toBeVisible();
       expect(await fitsTheScreen(page), address).toBe(true);
     }
+    await page.goto(booking);
+    await goToPayment(page).click();
+    await expect(payButton(page)).toBeVisible();
+    expect(await fitsTheScreen(page), 'the gateway').toBe(true);
+    await payButton(page).click();
+    await expect(status(page, 'Đã xác nhận')).toBeVisible();
+    expect(await fitsTheScreen(page), 'a paid booking').toBe(true);
+    await page.goto('/manage/upcoming', { waitUntil: 'networkidle' });
+    await expect(page.getByText('W'.repeat(100)).first()).toBeVisible();
+    expect(await fitsTheScreen(page), '/manage/upcoming').toBe(true);
     await page.goto(booking);
     await cancel(page);
 

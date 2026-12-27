@@ -160,7 +160,7 @@ jobs:
         run: |
           npm run api:types --prefix web
           git diff --exit-code web/src/api/schema.d.ts
-      - name: Customers book and owners confirm in a real browser
+      - name: Customers book and pay, owners confirm, all in a real browser
         run: |
           npm ci --prefix web
           npm run e2e --prefix web
