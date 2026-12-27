@@ -22,6 +22,9 @@ import { PaymentStatus } from './payment-status.enum.js';
 import { ONE_PENDING_PAYMENT_INDEX, Payment } from './payment.entity.js';
 import { WebhookEvent } from './webhook-event.entity.js';
 
+/** Every list of bookings loads all their payments, so nobody can add them forever. */
+const MAX_PAYMENTS_PER_BOOKING = 10;
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -59,6 +62,12 @@ export class PaymentsService {
     const existing = await this.findPending(bookingId);
     if (existing) {
       return existing;
+    }
+    if (booking.payments.length >= MAX_PAYMENTS_PER_BOOKING) {
+      throw new ConflictException({
+        code: 'TOO_MANY_PAYMENTS',
+        message: 'This booking has too many payments',
+      });
     }
 
     // Outside any transaction: a slow gateway must not hold database locks.

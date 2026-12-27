@@ -6,6 +6,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { BookingStatus } from '../src/bookings/booking-status.enum.js';
 import { Booking } from '../src/bookings/booking.entity.js';
 import { BookingsService } from '../src/bookings/bookings.service.js';
+import type { BookingResponseDto } from '../src/bookings/dto/booking-response.dto.js';
 import {
   startOfVietnamDay,
   toVietnamParts,
@@ -16,6 +17,7 @@ import type { PaymentResponseDto } from '../src/payments/dto/payment-response.dt
 import { PaymentEventType } from '../src/payments/dto/payment-webhook.dto.js';
 import { PaymentStatus } from '../src/payments/payment-status.enum.js';
 import { Payment } from '../src/payments/payment.entity.js';
+import { PaymentsService } from '../src/payments/payments.service.js';
 import {
   SIGNATURE_HEADER,
   signWebhook,
@@ -123,6 +125,14 @@ describe('Payments', () => {
       .send(body);
   };
 
+  /** The booking as the API shows it to the customer. */
+  const getBooking = async (id: string): Promise<BookingResponseDto> =>
+    (
+      await http()
+        .get(`/api/v1/bookings/${id}`)
+        .set('Authorization', user.auth)
+        .expect(200)
+    ).body as BookingResponseDto;
   const bookingStatus = async (id: string) =>
     (await db.getRepository(Booking).findOneByOrFail({ id })).status;
   const paymentStatus = async (id: string) =>
@@ -181,6 +191,21 @@ describe('Payments', () => {
       const ids = responses.map((res) => (res.body as PaymentResponseDto).id);
       expect(new Set(ids).size).toBe(1);
       expect(await db.getRepository(Payment).count()).toBe(1);
+    });
+
+    it('stops after 10 payments that failed', async () => {
+      const bookingId = await createBooking();
+      for (let i = 0; i < 10; i++) {
+        const { providerRef } = await createPayment(bookingId);
+        // While it is open, it can still be asked for again. The last one too.
+        expect((await createPayment(bookingId)).providerRef).toBe(providerRef);
+        await webhook(failed(providerRef)).expect(200);
+      }
+
+      const res = await pay(bookingId).expect(409);
+
+      expect(res.body.code).toBe('TOO_MANY_PAYMENTS');
+      await confirm(bookingId).expect(200); // paying at the court still works
     });
 
     it('answers 401, 403 and 404 to the wrong callers', async () => {
@@ -404,14 +429,154 @@ describe('Payments', () => {
     });
   });
 
+  describe('the fake gateway', () => {
+    // Without an Authorization header: a gateway does not know our users.
+    const look = (providerRef: string) =>
+      http().get(`/api/v1/fake-gateway/${providerRef}`);
+    const finish = (
+      providerRef: string,
+      type: string = PaymentEventType.SUCCEEDED,
+    ) => http().post(`/api/v1/fake-gateway/${providerRef}`).send({ type });
+
+    it('shows what there is to pay', async () => {
+      const payment = await createPayment(await createBooking());
+      await look(payment.providerRef).expect(200, payment);
+    });
+
+    it('confirms the booking through a webhook when the customer pays', async () => {
+      const bookingId = await createBooking();
+      const { providerRef } = await createPayment(bookingId);
+      expect((await getBooking(bookingId)).paymentStatus).toBe('PENDING');
+
+      const res = await finish(providerRef).expect(200);
+
+      expect(res.body.status).toBe('SUCCEEDED');
+      expect(await countEvents()).toBe(1);
+      expect(await getBooking(bookingId)).toMatchObject({
+        status: 'CONFIRMED',
+        paymentStatus: 'SUCCEEDED',
+      });
+    });
+
+    it('lets the customer try again after a failed payment', async () => {
+      const bookingId = await createBooking();
+      const first = await createPayment(bookingId);
+
+      const res = await finish(first.providerRef, PaymentEventType.FAILED);
+
+      expect(res.body.status).toBe('FAILED');
+      expect(await getBooking(bookingId)).toMatchObject({
+        status: 'PENDING',
+        paymentStatus: 'FAILED',
+      });
+      const second = await createPayment(bookingId);
+      await finish(second.providerRef).expect(200);
+      expect(await getBooking(bookingId)).toMatchObject({
+        status: 'CONFIRMED',
+        paymentStatus: 'SUCCEEDED',
+      });
+      // Two payments, and still one booking in the lists.
+      const mine = await http()
+        .get('/api/v1/bookings/me')
+        .set('Authorization', user.auth)
+        .expect(200);
+      expect(mine.body.data).toHaveLength(1);
+      expect(mine.body.meta.total).toBe(1);
+    });
+
+    it('says that the money must go back when the booking has expired', async () => {
+      const bookingId = await createBooking();
+      const { providerRef } = await createPayment(bookingId);
+      await makeOverdue(bookingId);
+      await bookings.expire(bookingId);
+
+      const res = await finish(providerRef).expect(200);
+
+      expect(res.body.status).toBe('REFUND_REQUIRED');
+      expect(await getBooking(bookingId)).toMatchObject({
+        status: 'EXPIRED',
+        paymentStatus: 'REFUND_REQUIRED',
+      });
+    });
+
+    it('takes the money once, however often it is pressed', async () => {
+      const bookingId = await createBooking();
+      const payment = await createPayment(bookingId);
+
+      const presses = await Promise.all(
+        Array.from({ length: 5 }, () => finish(payment.providerRef)),
+      );
+      const late = await finish(payment.providerRef, PaymentEventType.FAILED);
+
+      for (const { status } of presses) {
+        expect([200, 409]).toContain(status);
+      }
+      expect(late.status).toBe(409);
+      expect(late.body.code).toBe('PAYMENT_ALREADY_FINISHED');
+      expect(await paymentStatus(payment.id)).toBe(PaymentStatus.SUCCEEDED);
+      expect(await bookingStatus(bookingId)).toBe(BookingStatus.CONFIRMED);
+    });
+
+    it('answers 502 when the webhook fails, and pressing again works', async () => {
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+      const { providerRef } = await createPayment(await createBooking());
+      const broken = vi
+        .spyOn(PaymentsService.prototype, 'handleWebhook')
+        .mockRejectedValue(new Error('connection lost'));
+
+      const res = await finish(providerRef).expect(502);
+
+      expect(res.body.code).toBe('WEBHOOK_FAILED');
+      expect(broken).toHaveBeenCalledTimes(1);
+      broken.mockRestore();
+      expect((await finish(providerRef).expect(200)).body.status).toBe(
+        'SUCCEEDED',
+      );
+    });
+
+    it('answers 502 when the webhook cannot be sent, and logs the reason', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+        new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }),
+      );
+      const { providerRef } = await createPayment(await createBooking());
+
+      const res = await finish(providerRef).expect(502);
+
+      expect(res.body.code).toBe('WEBHOOK_FAILED');
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('ECONNREFUSED'));
+    });
+
+    it('sends the webhook to this app, whatever the Host header says', async () => {
+      const { providerRef } = await createPayment(await createBooking());
+
+      const res = await finish(providerRef).set('Host', '127.0.0.2:9');
+
+      expect(res.body.status).toBe('SUCCEEDED');
+    });
+
+    it('answers 404 to an unknown payment and 400 to nonsense', async () => {
+      const unknown = `fake_${randomUUID()}`;
+      await look(unknown).expect(404);
+      await finish(unknown).expect(404);
+      await look('fake_1').expect(400);
+      await look('%00').expect(400); // PostgreSQL would refuse this character
+      const { providerRef } = await createPayment(await createBooking());
+      await finish(providerRef, 'payment.maybe').expect(400);
+    });
+  });
+
   describe('cancelling', () => {
     it('marks a succeeded payment for refund', async () => {
       const bookingId = await createBooking();
       const payment = await createPayment(bookingId);
       await webhook(succeeded(payment.providerRef)).expect(200);
 
-      await cancel(bookingId).expect(200);
+      const res = await cancel(bookingId).expect(200);
 
+      expect(res.body.paymentStatus).toBe('REFUND_REQUIRED');
       expect(await bookingStatus(bookingId)).toBe(BookingStatus.CANCELLED);
       expect(await paymentStatus(payment.id)).toBe(
         PaymentStatus.REFUND_REQUIRED,
