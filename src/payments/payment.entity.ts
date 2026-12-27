@@ -29,7 +29,7 @@ export class Payment {
   @Column({ name: 'booking_id', type: 'uuid' })
   bookingId: string;
 
-  @ManyToOne(() => Booking, { nullable: false })
+  @ManyToOne(() => Booking, (booking) => booking.payments, { nullable: false })
   @JoinColumn({ name: 'booking_id' })
   booking: Relation<Booking>;
 

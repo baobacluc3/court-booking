@@ -6,11 +6,13 @@ import {
   Exclusion,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
 import { Court } from '../courts/court.entity.js';
+import { Payment } from '../payments/payment.entity.js';
 import { User } from '../users/user.entity.js';
 import { BookingStatus } from './booking-status.enum.js';
 
@@ -61,6 +63,9 @@ export class Booking {
   /** When a PENDING booking stops holding its slot. Null: never expires (rows older than phase 4). */
   @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
   expiresAt: Date | null;
+
+  @OneToMany(() => Payment, (payment) => payment.booking)
+  payments: Relation<Payment[]>;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

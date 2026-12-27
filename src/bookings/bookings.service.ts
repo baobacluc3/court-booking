@@ -36,7 +36,11 @@ import { Booking } from './booking.entity.js';
 import type { CreateBookingDto } from './dto/create-booking.dto.js';
 
 /** What BookingResponseDto needs besides the booking itself. */
-const WITH_COURT_AND_USER = { court: true, user: true };
+const FOR_RESPONSE = { court: true, user: true, payments: true };
+
+/** Only the bookings on courts this user manages. ADMIN manages every court. */
+const managedBy = (user: AuthUser) =>
+  user.role === Role.ADMIN ? {} : { court: { ownerId: user.id } };
 
 @Injectable()
 export class BookingsService {
@@ -79,7 +83,7 @@ export class BookingsService {
   ): Promise<[Booking[], number]> {
     return this.bookings.findAndCount({
       where: { userId: user.id },
-      relations: WITH_COURT_AND_USER,
+      relations: FOR_RESPONSE,
       order: { createdAt: 'desc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -95,7 +99,7 @@ export class BookingsService {
     await this.courts.findManaged(user, courtId);
     return this.bookings.findAndCount({
       where: { courtId },
-      relations: WITH_COURT_AND_USER,
+      relations: FOR_RESPONSE,
       order: { startAt: 'asc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
@@ -111,13 +115,31 @@ export class BookingsService {
     query: PaginationQueryDto,
   ): Promise<[Booking[], number]> {
     return this.bookings.findAndCount({
-      where: {
-        status: BookingStatus.PENDING,
-        // ADMIN manages every court.
-        ...(user.role !== Role.ADMIN && { court: { ownerId: user.id } }),
-      },
-      relations: WITH_COURT_AND_USER,
+      where: { status: BookingStatus.PENDING, ...managedBy(user) },
+      relations: FOR_RESPONSE,
       order: { expiresAt: 'asc', id: 'asc' },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+  }
+
+  /**
+   * One page of the CONFIRMED bookings on those same courts that are not over
+   * yet, soonest first. A booking paid online gets here without the owner.
+   */
+  findUpcoming(
+    user: AuthUser,
+    query: PaginationQueryDto,
+    now: Date = new Date(),
+  ): Promise<[Booking[], number]> {
+    return this.bookings.findAndCount({
+      where: {
+        status: BookingStatus.CONFIRMED,
+        endAt: MoreThan(now),
+        ...managedBy(user),
+      },
+      relations: FOR_RESPONSE,
+      order: { startAt: 'asc', id: 'asc' },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     });
@@ -215,7 +237,7 @@ export class BookingsService {
       );
       return manager.findOneOrFail(Booking, {
         where: { id },
-        relations: WITH_COURT_AND_USER,
+        relations: FOR_RESPONSE,
       });
     });
   }
@@ -286,11 +308,11 @@ export class BookingsService {
       });
   }
 
-  /** The booking with its court and its user. */
+  /** The booking with everything that BookingResponseDto needs. */
   async findOrThrow(id: string): Promise<Booking> {
     const booking = await this.bookings.findOne({
       where: { id },
-      relations: WITH_COURT_AND_USER,
+      relations: FOR_RESPONSE,
     });
     if (!booking) {
       throw this.notFound();

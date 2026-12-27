@@ -114,6 +114,11 @@ describe('Bookings', () => {
       .get('/api/v1/bookings/pending')
       .set('Authorization', by.auth)
       .query(query);
+  const listUpcoming = (by: TestUser, query: object = {}) =>
+    http()
+      .get('/api/v1/bookings/upcoming')
+      .set('Authorization', by.auth)
+      .query(query);
   const availability = (courtId: string, date: string) =>
     http().get(`/api/v1/courts/${courtId}/availability`).query({ date });
 
@@ -135,6 +140,7 @@ describe('Bookings', () => {
         status: 'PENDING',
         expiresAt: expect.any(String),
         totalPrice: 100_000,
+        paymentStatus: null,
         createdAt: expect.any(String),
       });
       const { createdAt, expiresAt } = res.body as Record<string, string>;
@@ -473,6 +479,56 @@ describe('Bookings', () => {
     it('answers 403 for a USER and 401 for a guest', async () => {
       await listPending(user).expect(403);
       await http().get('/api/v1/bookings/pending').expect(401);
+    });
+  });
+
+  describe('GET /bookings/upcoming', () => {
+    const idsOf = (res: request.Response) =>
+      (res.body as BookingListDto).data.map((booking) => booking.id);
+    const confirmedAt = async (start: string, end: string) => {
+      const booking = (await create(user, slot(5, start, end)).expect(201))
+        .body as BookingBody;
+      await confirm(ownerA, booking.id).expect(200);
+      return booking.id;
+    };
+    /** Moves a booking to these hours, counted from now. */
+    const move = (id: string, from: number, to: number) =>
+      db.query(
+        `UPDATE bookings SET start_at = now() + $2 * interval '1 hour',
+                             end_at = now() + $3 * interval '1 hour'
+         WHERE id = $1`,
+        [id, from, to],
+      );
+
+    it('lists the confirmed bookings of the owner, the next one first', async () => {
+      const later = await confirmedAt('12:00', '13:00');
+      const sooner = await confirmedAt('10:00', '11:00');
+      const playing = await confirmedAt('14:00', '15:00');
+      await move(playing, -0.5, 0.5);
+      const over = await confirmedAt('14:00', '15:00');
+      await move(over, -2, -1);
+      await create(user, slot(5, '16:00', '17:00')).expect(201); // waits
+      await cancel(user, await confirmedAt('18:00', '19:00')).expect(200);
+
+      const res = await listUpcoming(ownerA).expect(200);
+
+      expect(idsOf(res)).toEqual([playing, sooner, later]);
+      expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 3 });
+      expect(idsOf(await listUpcoming(ownerA, { limit: 1, page: 2 }))).toEqual([
+        sooner,
+      ]);
+    });
+
+    it('does not show one owner the bookings of another', async () => {
+      const id = await confirmedAt('10:00', '11:00');
+
+      expect(idsOf(await listUpcoming(ownerB).expect(200))).toEqual([]);
+      expect(idsOf(await listUpcoming(admin).expect(200))).toEqual([id]);
+    });
+
+    it('answers 403 for a USER and 401 for a guest', async () => {
+      await listUpcoming(user).expect(403);
+      await http().get('/api/v1/bookings/upcoming').expect(401);
     });
   });
 

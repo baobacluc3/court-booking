@@ -56,7 +56,7 @@ export class BookingsController {
     };
   }
 
-  // Before ':id', which would read "pending" as an id.
+  // This one and the next before ':id', which would read "pending" as an id.
   @Roles(Role.OWNER, Role.ADMIN)
   @Get('pending')
   @ApiOkResponse({ type: BookingListDto })
@@ -65,6 +65,20 @@ export class BookingsController {
     @Query() query: PaginationQueryDto,
   ): Promise<BookingListDto> {
     const [bookings, total] = await this.bookings.findPending(user, query);
+    return {
+      data: bookings.map((booking) => BookingResponseDto.from(booking)),
+      meta: { page: query.page, limit: query.limit, total },
+    };
+  }
+
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Get('upcoming')
+  @ApiOkResponse({ type: BookingListDto })
+  async findUpcoming(
+    @CurrentUser() user: AuthUser,
+    @Query() query: PaginationQueryDto,
+  ): Promise<BookingListDto> {
+    const [bookings, total] = await this.bookings.findUpcoming(user, query);
     return {
       data: bookings.map((booking) => BookingResponseDto.from(booking)),
       meta: { page: query.page, limit: query.limit, total },
